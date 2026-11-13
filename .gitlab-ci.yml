@@ -1,0 +1,133 @@
+stages:
+  - build
+  - test
+  - package
+
+variables:
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+  MAVEN_CLI_OPTS: "--batch-mode --no-transfer-progress"
+
+default:
+  image: maven:3.9.16-eclipse-temurin-17-noble
+  cache:
+    key:
+      files:
+        - pom.xml
+    paths:
+      - .m2/repository
+
+.code-changes:
+  rules:
+    - if: $CI_COMMIT_TAG
+    - changes:
+        - src/**/*
+        - pom.xml
+        - Dockerfile*
+        - .gitlab-ci.yml
+
+.dind:
+  services:
+    - name: docker:27-dind
+      alias: docker
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_DRIVER: overlay2
+    TESTCONTAINERS_HOST_OVERRIDE: "docker"
+
+build:
+  stage: build
+  extends: .code-changes
+  script:
+    - mvn $MAVEN_CLI_OPTS compile
+  artifacts:
+    paths:
+      - target/
+    expire_in: 1 hour
+
+unit-test:
+  stage: test
+  extends: .code-changes
+  script:
+    - mvn $MAVEN_CLI_OPTS test -Dtest='!*IntegrationTest' -Dsurefire.failIfNoSpecifiedTests=false
+  after_script:
+    - |
+      if [ -f target/site/jacoco/jacoco.csv ]; then
+        awk -F"," '{ instructions += $4 + $5; covered += $5 } END { if (instructions > 0) { print covered, "/", instructions, "instructions covered"; print 100*covered/instructions, "% covered" } }' target/site/jacoco/jacoco.csv
+      fi
+  coverage: '/(\d+(?:\.\d+)?) % covered/'
+  artifacts:
+    when: always
+    paths:
+      - target/site/jacoco/
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
+      coverage_report:
+        coverage_format: jacoco
+        path: target/site/jacoco/jacoco.xml
+
+integration-test:
+  stage: test
+  extends: .code-changes
+  services:
+    - name: docker:27-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_TLS_CERTDIR: ""
+    TESTCONTAINERS_HOST_OVERRIDE: "docker"
+  script:
+    - mvn $MAVEN_CLI_OPTS test -Dtest='*IntegrationTest' -Djacoco.skip=true
+  artifacts:
+    when: always
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
+
+mutation-test:
+  stage: test
+  extends: .code-changes
+  script:
+    - mvn --batch-mode test-compile org.pitest:pitest-maven:mutationCoverage
+  coverage: '/Killed \d+ \((\d+(?:\.\d+)?)%\)/'
+  artifacts:
+    when: always
+    expire_in: 1 week
+    expose_as: 'PITest report'
+    paths:
+      - target/pit-reports/
+
+package-jar:
+  stage: package
+  extends: .code-changes
+  script:
+    - mvn $MAVEN_CLI_OPTS package -DskipTests
+  artifacts:
+    paths:
+      - target/catalog-*.jar
+    expire_in: 1 week
+
+docker-image:
+  stage: package
+  extends: [.code-changes, .dind]
+  image: docker:27
+  cache: []
+  needs: ["package-jar"]
+
+  script:
+    # Login to GitLab Container Registry
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+
+    # Build once with both tags
+    - docker build -f Dockerfile.ci -t "$CI_REGISTRY_IMAGE:latest" -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" .
+
+    # Push both tags
+    - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+    - docker push "$CI_REGISTRY_IMAGE:latest"
+
+    # Record image digest
+    - echo "IMAGE_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA")" >> image.env
+
+  artifacts:
+    reports:
+      dotenv: image.env
