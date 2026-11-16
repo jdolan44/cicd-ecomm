@@ -17,7 +17,7 @@ public class UserExceptionHandler
                                                                  HttpServletRequest request)
     {
         return createProblemDetail(HttpStatus.CONFLICT,
-                            "User already exists",
+                                   "User already exists",
                                    exception,
                                    request);
     }
