@@ -1,10 +1,10 @@
-package com.fantastic.catalog;
+package com.fantastic.inventory;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 @SpringBootApplication
-public class CatalogApplication {
+public class InventoryApplication {
     public static void main(String[] args) {
-        SpringApplication.run(CatalogApplication.class, args);
+        SpringApplication.run(InventoryApplication.class, args);
     }
 }

@@ -1,6 +1,6 @@
-package com.fantastic.catalog;
+package com.fantastic.inventory;
 
-import com.fantastic.catalog.entity.Product;
+import com.fantastic.inventory.entity.Product;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;

@@ -1,7 +1,7 @@
-package com.fantastic.catalog;
+package com.fantastic.inventory;
 
-import com.fantastic.catalog.entity.Product;
-import com.fantastic.catalog.exception.ProductValidationException;
+import com.fantastic.inventory.entity.Product;
+import com.fantastic.inventory.exception.ProductValidationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
