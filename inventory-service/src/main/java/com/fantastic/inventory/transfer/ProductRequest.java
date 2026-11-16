@@ -1,6 +1,6 @@
-package com.fantastic.catalog.transfer;
+package com.fantastic.inventory.transfer;
 
-import com.fantastic.catalog.entity.Product;
+import com.fantastic.inventory.entity.Product;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 

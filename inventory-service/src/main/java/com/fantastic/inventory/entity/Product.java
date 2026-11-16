@@ -1,4 +1,4 @@
-package com.fantastic.catalog.entity;
+package com.fantastic.inventory.entity;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;

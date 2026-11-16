@@ -1,12 +1,13 @@
-package com.fantastic.catalog;
+package com.fantastic.inventory;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fantastic.catalog.entity.Product;
-import com.fantastic.catalog.transfer.ProductRequest;
+import tools.jackson.databind.JsonNode;
+import com.fantastic.inventory.entity.Product;
+import com.fantastic.inventory.transfer.ProductRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -16,9 +17,12 @@ import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@AutoConfigureTestRestTemplate
 class ProductControllerIntegrationTest extends PostgresIntegrationTestBase {
-    @Autowired private TestRestTemplate rest;
-    @Autowired private ProductRepository repository;
+    @Autowired
+    private TestRestTemplate rest;
+    @Autowired
+    private ProductRepository repository;
 
     private Long productId;
 
@@ -77,8 +81,9 @@ class ProductControllerIntegrationTest extends PostgresIntegrationTestBase {
     void d5_acceptsDiscontinuedNameChangeOnly() {
         assertAcceptedUpdate(true, "100.00", 10, "Renamed laptop");
     }
+
     private void assertAcceptedUpdate(boolean discontinued,
-                                   String price, int stock, String name) {
+            String price, int stock, String name) {
         Product original = saveProduct(discontinued);
         ProductRequest request = request(discontinued, price, stock, name);
 
@@ -91,7 +96,7 @@ class ProductControllerIntegrationTest extends PostgresIntegrationTestBase {
     }
 
     private void assertRejectedUpdate(boolean discontinued,
-                                              String price, int stock, String error) {
+            String price, int stock, String error) {
         Product original = saveProduct(discontinued);
 
         ResponseEntity<JsonNode> response = update(original.getId(),
@@ -134,7 +139,7 @@ class ProductControllerIntegrationTest extends PostgresIntegrationTestBase {
     private static void assertError(ResponseEntity<JsonNode> response, HttpStatus status, String message) {
         assertThat(response.getStatusCode()).isEqualTo(status);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().path("error").asText()).isEqualTo(message);
+        assertThat(response.getBody().path("error").asString()).isEqualTo(message);
     }
 
     private static void assertProduct(Product actual, Long id, Product expected) {

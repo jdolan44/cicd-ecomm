@@ -6,11 +6,11 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.2.5</version>
+        <version>4.1.2</version>
         <relativePath/>
     </parent>
     <groupId>com.fantastic</groupId>
-    <artifactId>catalog</artifactId>
+    <artifactId>inventory</artifactId>
     <version>1.0-SNAPSHOT</version>
 
     <properties>
@@ -21,6 +21,16 @@
     </properties>
 
     <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-resttestclient</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-restclient</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.mockito</groupId>
             <artifactId>mockito-junit-jupiter</artifactId>
@@ -61,12 +71,12 @@
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
-            <artifactId>postgresql</artifactId>
+            <artifactId>testcontainers-postgresql</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
-            <artifactId>junit-jupiter</artifactId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -82,7 +92,7 @@
                 <groupId>org.graalvm.buildtools</groupId>
                 <artifactId>native-maven-plugin</artifactId>
                 <configuration>
-                    <imageName>catalog</imageName>
+                    <imageName>inventory</imageName>
                     <fallback>false</fallback>
                 </configuration>
             </plugin>
@@ -112,10 +122,10 @@
                         <configuration>
                             <excludes>
                                 <!-- Exclude the main Spring Boot entry point application -->
-                                <addItem>com/fantastic/catalog/CatalogApplication.class</addItem>
-                                <addItem>com/fantastic/catalog/entity/*</addItem>
-                                <addItem>com/fantastic/catalog/transfer/*</addItem>
-                                <addItem>com/fantastic/catalog/exception/*</addItem>
+                                <addItem>com/fantastic/inventory/InventoryApplication.class</addItem>
+                                <addItem>com/fantastic/inventory/entity/*</addItem>
+                                <addItem>com/fantastic/inventory/transfer/*</addItem>
+                                <addItem>com/fantastic/inventory/exception/*</addItem>
                             </excludes>
                         </configuration>
                     </execution>
@@ -154,14 +164,12 @@
                 </dependencies>
                 <configuration>
                     <targetClasses>
-                        <param>com.fantastic.catalog.ProductService</param>
-                        <param>com.fantastic.catalog.ProductController</param>
-                        <param>com.fantastic.catalog.coveragedemo.ProductAvailabilityPolicy</param>
+                        <param>com.fantastic.inventory.ProductService</param>
+                        <param>com.fantastic.inventory.ProductController</param>
                     </targetClasses>
                     <targetTests>
-                        <param>com.fantastic.catalog.ProductServiceTest</param>
-                        <param>com.fantastic.catalog.ProductControllerTest</param>
-                        <param>com.fantastic.catalog.coveragedemo.ProductAvailabilityPolicyTest</param>
+                        <param>com.fantastic.inventory.ProductServiceTest</param>
+                        <param>com.fantastic.inventory.ProductControllerTest</param>
                     </targetTests>
                     <verbose>true</verbose>
                     <excludedTestClasses><param>*IntegrationTest</param></excludedTestClasses>

@@ -1,7 +1,7 @@
-package com.fantastic.catalog;
+package com.fantastic.inventory;
 
-import com.fantastic.catalog.entity.Product;
-import com.fantastic.catalog.transfer.ProductRequest;
+import com.fantastic.inventory.entity.Product;
+import com.fantastic.inventory.transfer.ProductRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;

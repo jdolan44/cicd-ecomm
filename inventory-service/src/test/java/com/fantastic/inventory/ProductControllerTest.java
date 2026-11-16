@@ -1,9 +1,9 @@
-package com.fantastic.catalog;
+package com.fantastic.inventory;
 
-import com.fantastic.catalog.entity.Product;
-import com.fantastic.catalog.exception.ProductNotFoundException;
-import com.fantastic.catalog.exception.ProductValidationException;
-import com.fantastic.catalog.transfer.ProductRequest;
+import com.fantastic.inventory.entity.Product;
+import com.fantastic.inventory.exception.ProductNotFoundException;
+import com.fantastic.inventory.exception.ProductValidationException;
+import com.fantastic.inventory.transfer.ProductRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
