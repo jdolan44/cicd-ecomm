@@ -25,9 +25,9 @@ FROM gcr.io/distroless/base-debian12:nonroot AS worker
 WORKDIR /app
 
 COPY --from=builder /opt/jre /opt/jre
-COPY --from=builder --chown=user-service:user-service /app/target/user-service-0.0.1-SNAPSHOT.jar app.jar
 COPY --from=builder /tmp/user-service-passwd /etc/passwd
 COPY --from=builder /tmp/user-service-group /etc/group
+COPY --from=builder --chown=user-service:user-service /app/target/user-service-0.0.1-SNAPSHOT.jar app.jar
 
 USER user-service
 
