@@ -18,44 +18,41 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/users")
-public class UserController
-{
+public class UserController {
     private final UserService userService;
 
-    public UserController(UserService userService)
-    {
+    public UserController(UserService userService) {
         this.userService = userService;
     }
 
     @PostMapping
-    public ResponseEntity<UserResponse> registerUser(@Valid
-                                                     @RequestBody
-                                                     UserRegistrationRequest request)
-    {
+    public ResponseEntity<UserResponse> registerUser(@Valid @RequestBody UserRegistrationRequest request) {
         User user = userService.registerUser(request.username(),
-                                             request.email(),
-                                             request.displayName());
+                request.email(),
+                request.displayName());
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(UserResponse.from(user));
     }
 
+    @GetMapping("/blah")
+    public UserResponse getBlah() {
+        return null;
+    }
+
     @GetMapping("/{id}")
-    public UserResponse getUserById(@PathVariable Long id)
-    {
+    public UserResponse getUserById(@PathVariable Long id) {
         return UserResponse.from(userService.getUserById(id));
     }
 
     @GetMapping("/me")
-    public UserResponse getCurrentUser(@RequestHeader("X-User-Id") Long userId)
-    {
+    public UserResponse getCurrentUser(@RequestHeader("X-User-Id") Long userId) {
         return UserResponse.from(userService.getUserById(userId));
     }
 
     @PatchMapping("/{id}/deactivate")
-    public UserResponse deactivateUser(@PathVariable Long id)
-    {
+    public UserResponse deactivateUser(@PathVariable Long id) {
         return UserResponse.from(userService.deactivateUser(id));
     }
 }
