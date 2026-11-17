@@ -3,7 +3,7 @@
 
 ### Register a user
 # @name registerUser
-POST {{baseUrl}}/api/users
+POST {{baseUrl}}/api/v1/users
 Content-Type: application/json
 
 {
@@ -13,21 +13,21 @@ Content-Type: application/json
 }
 
 ### Get a user by ID
-GET {{baseUrl}}/api/users/{{userId}}
+GET {{baseUrl}}/api/v1/users/{{userId}}
 Accept: application/json
 
 ### Get the current user
-GET {{baseUrl}}/api/users/me
+GET {{baseUrl}}/api/v1/users/me
 X-User-Id: {{userId}}
 Accept: application/json
 
 ### Deactivate a user
-PATCH {{baseUrl}}/api/users/{{userId}}/deactivate
+PATCH {{baseUrl}}/api/v1/users/{{userId}}/deactivate
 Accept: application/json
 
 ### Reject an invalid user
 # Expected: 400 Bad Request
-POST {{baseUrl}}/api/users
+POST {{baseUrl}}/api/v1/users
 Content-Type: application/json
 
 {
@@ -38,10 +38,10 @@ Content-Type: application/json
 
 ### Reject lookup for a user that does not exist
 # Expected: 404 Not Found
-GET {{baseUrl}}/api/users/999999
+GET {{baseUrl}}/api/v1/users/999999
 Accept: application/json
 
 ### Reject deactivation for a user that does not exist
 # Expected: 404 Not Found
-PATCH {{baseUrl}}/api/users/999999/deactivate
+PATCH {{baseUrl}}/api/v1/users/999999/deactivate
 Accept: application/json

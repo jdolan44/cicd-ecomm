@@ -53,10 +53,10 @@ SPRING_DATASOURCE_PASSWORD=password
 ## Endpoints
 
 ```text
-POST   /api/users
-GET    /api/users/{id}
-GET    /api/users/me       (requires X-User-Id)
-PATCH  /api/users/{id}/deactivate
+POST   /api/v1/users
+GET    /api/v1/users/{id}
+GET    /api/v1/users/me       (requires X-User-Id)
+PATCH  /api/v1/users/{id}/deactivate
 ```
 
 Use `requests.http` for example requests and validation scenarios.
