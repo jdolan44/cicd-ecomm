@@ -22,6 +22,11 @@ public class OrderController {
         this.service = service;
     }
 
+    @GetMapping("/blah")
+    public Order getBlah() {
+        return null;
+    }
+
     @PostMapping
     public ResponseEntity<OrderDTO> placeOrder(@Valid @RequestBody OrderDTO request) {
         Order order = service.placeOrder(request.toOrder());
@@ -35,7 +40,9 @@ public class OrderController {
         return OrderDTO.from(service.getOrderById(id));
     }
 
-    /** GET /api/orders lists every order; GET /api/orders?status=PENDING filters. */
+    /**
+     * GET /api/orders lists every order; GET /api/orders?status=PENDING filters.
+     */
     @GetMapping
     public List<OrderDTO> listOrders(@RequestParam(required = false) OrderStatus status) {
         return service.listOrders(status).stream().map(OrderDTO::from).toList();
