@@ -9,21 +9,37 @@ variables:
 
 default:
   image: maven:3.9.16-eclipse-temurin-17-noble
+
+# Service templates supply the directory used by the shared change rule.
+.inventory-changes:
+  variables:
+    SERVICE_DIR: inventory-service
+
+.order-changes:
+  variables:
+    SERVICE_DIR: order-service
+
+.user-changes:
+  variables:
+    SERVICE_DIR: user-service
+
+.service-job:
   cache:
     key:
       files:
-        - pom.xml
+        - $SERVICE_DIR/pom.xml
     paths:
       - .m2/repository
-
-.code-changes:
   rules:
-    - if: $CI_COMMIT_TAG
-    - changes:
-        - src/**/*
-        - pom.xml
-        - Dockerfile*
-        - .gitlab-ci.yml
+    - if: '$FORCE_REBUILD == "true"' #for testing- a rebuild of everything can be forced
+    - if: '($CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH) || $CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - $SERVICE_DIR/src/**/*
+        - $SERVICE_DIR/pom.xml
+        - $SERVICE_DIR/Dockerfile*
+        - contracts/**/*
+  before_script:
+    - cd "$CI_PROJECT_DIR/$SERVICE_DIR"
 
 .dind:
   services:
@@ -36,22 +52,23 @@ default:
     DOCKER_DRIVER: overlay2
     TESTCONTAINERS_HOST_OVERRIDE: "docker"
 
-build:
+.build:
   stage: build
-  extends: .code-changes
+  extends: .service-job
   script:
     - mvn $MAVEN_CLI_OPTS compile
   artifacts:
     paths:
-      - target/
+      - $SERVICE_DIR/target/
     expire_in: 1 hour
 
-unit-test:
+.unit-test:
   stage: test
-  extends: .code-changes
+  extends: .service-job
   script:
     - mvn $MAVEN_CLI_OPTS test -Dtest='!*IntegrationTest' -Dsurefire.failIfNoSpecifiedTests=false
   after_script:
+    - cd "$CI_PROJECT_DIR/$SERVICE_DIR"
     - |
       if [ -f target/site/jacoco/jacoco.csv ]; then
         awk -F"," '{ instructions += $4 + $5; covered += $5 } END { if (instructions > 0) { print covered, "/", instructions, "instructions covered"; print 100*covered/instructions, "% covered" } }' target/site/jacoco/jacoco.csv
@@ -60,16 +77,16 @@ unit-test:
   artifacts:
     when: always
     paths:
-      - target/site/jacoco/
+      - $SERVICE_DIR/target/site/jacoco/
     reports:
-      junit: target/surefire-reports/TEST-*.xml
+      junit: $SERVICE_DIR/target/surefire-reports/TEST-*.xml
       coverage_report:
         coverage_format: jacoco
-        path: target/site/jacoco/jacoco.xml
+        path: $SERVICE_DIR/target/site/jacoco/jacoco.xml
 
-integration-test:
+.integration-test:
   stage: test
-  extends: .code-changes
+  extends: .service-job
   services:
     - name: docker:27-dind
       alias: docker
@@ -82,11 +99,11 @@ integration-test:
   artifacts:
     when: always
     reports:
-      junit: target/surefire-reports/TEST-*.xml
+      junit: $SERVICE_DIR/target/surefire-reports/TEST-*.xml
 
-mutation-test:
+.mutation-test:
   stage: test
-  extends: .code-changes
+  extends: .service-job
   script:
     - mvn --batch-mode test-compile org.pitest:pitest-maven:mutationCoverage
   coverage: '/Killed \d+ \((\d+(?:\.\d+)?)%\)/'
@@ -95,39 +112,101 @@ mutation-test:
     expire_in: 1 week
     expose_as: 'PITest report'
     paths:
-      - target/pit-reports/
+      - $SERVICE_DIR/target/pit-reports/
 
-package-jar:
+.package-jar:
   stage: package
-  extends: .code-changes
+  extends: .service-job
   script:
     - mvn $MAVEN_CLI_OPTS package -DskipTests
   artifacts:
     paths:
-      - target/catalog-*.jar
+      - $SERVICE_DIR/target/*.jar
     expire_in: 1 week
 
-docker-image:
+.docker-image:
   stage: package
-  extends: [.code-changes, .dind]
+  extends: [.service-job, .dind]
   image: docker:27
   cache: []
-  needs: ["package-jar"]
 
   script:
     # Login to GitLab Container Registry
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
 
     # Build once with both tags
-    - docker build -f Dockerfile.ci -t "$CI_REGISTRY_IMAGE:latest" -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" .
+    - docker build -f Dockerfile -t "$CI_REGISTRY_IMAGE/$SERVICE_DIR:latest" -t "$CI_REGISTRY_IMAGE/$SERVICE_DIR:$CI_COMMIT_SHORT_SHA" .
 
     # Push both tags
-    - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
-    - docker push "$CI_REGISTRY_IMAGE:latest"
+    - docker push "$CI_REGISTRY_IMAGE/$SERVICE_DIR:$CI_COMMIT_SHORT_SHA"
+    - docker push "$CI_REGISTRY_IMAGE/$SERVICE_DIR:latest"
 
     # Record image digest
-    - echo "IMAGE_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA")" >> image.env
+    - echo "IMAGE_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$CI_REGISTRY_IMAGE/$SERVICE_DIR:$CI_COMMIT_SHORT_SHA")" >> image.env
 
   artifacts:
     reports:
-      dotenv: image.env
+      dotenv: $SERVICE_DIR/image.env
+
+inventory-build:
+  extends: [.build, .inventory-changes]
+
+inventory-unit-test:
+  extends: [.unit-test, .inventory-changes]
+
+inventory-integration-test:
+  extends: [.integration-test, .inventory-changes]
+
+inventory-mutation-test:
+  extends: [.mutation-test, .inventory-changes]
+
+inventory-package-jar:
+  extends: [.package-jar, .inventory-changes]
+
+# Docker image publishing is disabled.
+# inventory-docker-image:
+#   extends: [.docker-image, .inventory-changes]
+#   needs: ["inventory-package-jar"]
+
+order-build:
+  extends: [.build, .order-changes]
+
+order-unit-test:
+  extends: [.unit-test, .order-changes]
+
+order-integration-test:
+  extends: [.integration-test, .order-changes]
+
+order-mutation-test:
+  extends: [.mutation-test, .order-changes]
+
+order-package-jar:
+  extends: [.package-jar, .order-changes]
+
+# Docker image publishing is disabled.
+# order-docker-image:
+#   extends: [.docker-image, .order-changes]
+#   needs: ["order-package-jar"]
+
+user-build:
+  extends: [.build, .user-changes]
+
+# No concrete user-service tests are available yet.
+# user-unit-test:
+#   extends: [.unit-test, .user-changes]
+
+# No concrete user-service tests are available yet.
+# user-integration-test:
+#   extends: [.integration-test, .user-changes]
+
+# No concrete user-service tests are available yet.
+# user-mutation-test:
+#   extends: [.mutation-test, .user-changes]
+
+user-package-jar:
+  extends: [.package-jar, .user-changes]
+
+# Docker image publishing is disabled.
+# user-docker-image:
+#   extends: [.docker-image, .user-changes]
+#   needs: ["user-package-jar"]
