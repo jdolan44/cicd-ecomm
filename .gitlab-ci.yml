@@ -32,12 +32,18 @@ default:
       - .m2/repository
   rules:
     - if: '$FORCE_REBUILD == "true"' #for testing- a rebuild of everything can be forced
-    - if: '($CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH) || $CI_PIPELINE_SOURCE == "merge_request_event"'
+    # Compare a new branch's first push against the default branch.
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_COMMIT_BEFORE_SHA == "0000000000000000000000000000000000000000"'
       changes:
-        - $SERVICE_DIR/src/**/*
-        - $SERVICE_DIR/pom.xml
-        - $SERVICE_DIR/Dockerfile*
-        - contracts/**/*
+        compare_to: 'refs/heads/$CI_DEFAULT_BRANCH'
+        paths: &service-change-paths
+          - $SERVICE_DIR/src/**/*
+          - $SERVICE_DIR/pom.xml
+          - $SERVICE_DIR/Dockerfile*
+          - contracts/**/*
+    # First pushes must not fall through to the normal changes rule.
+    - if: '($CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_COMMIT_BEFORE_SHA != "0000000000000000000000000000000000000000") || $CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: *service-change-paths
   before_script:
     - cd "$CI_PROJECT_DIR/$SERVICE_DIR"
 
