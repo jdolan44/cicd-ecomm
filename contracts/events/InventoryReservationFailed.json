@@ -1,0 +1,11 @@
+{
+  "eventId": "00000000-0000-0000-0000-000000000000",
+  "eventType": "InventoryReservationFailed",
+  "eventVersion": 1,
+  "occurredAt": "2026-01-01T00:00:00Z",
+  "payload": {
+    "orderId": "00000000-0000-0000-0000-000000000000",
+    "reason": "OUT_OF_STOCK",
+    "productIds": [ 42 ]
+  }
+}
