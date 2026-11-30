@@ -25,10 +25,11 @@ docker run -d \
   postgres:15-alpine
 ```
 
-Build the image from this directory:
+Build the image from the repository root so Docker can include the shared
+protobuf contract:
 
 ```bash
-docker build -t user-service:test .
+docker build -f user-service/Dockerfile -t user-service:test .
 ```
 
 Run it on the existing `user-service-net` network:
@@ -39,8 +40,12 @@ docker run --rm \
   --network user-service-net \
   --env-file .env \
   -p 8081:8080 \
+  -p 9091:9090 \
   user-service:test
 ```
+
+The HTTP API listens on container port `8080`; the gRPC `UserService` listens
+on container port `9090`.
 
 The `.env` file must define:
 

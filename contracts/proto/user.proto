@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package fantastic.user.v1;
+
+option java_multiple_files = true;
+option java_package = "com.fantastic.user.grpc.v1";
+
+import "google/protobuf/timestamp.proto";
+
+service UserService {
+  rpc GetUser(GetUserRequest) returns (UserResponse);
+}
+
+message GetUserRequest {
+  int64 user_id = 1;
+}
+
+message UserResponse {
+  int64 id = 1;
+  string username = 2;
+  string email = 3;
+  optional string display_name = 4;
+  UserStatusValue status = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+  google.protobuf.Timestamp deactivated_at = 8;
+}
+
+enum UserStatusValue {
+  USER_STATUS_UNSPECIFIED = 0;
+  USER_STATUS_ACTIVE = 1;
+  USER_STATUS_DEACTIVATED = 2;
+}
