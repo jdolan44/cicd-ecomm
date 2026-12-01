@@ -72,10 +72,14 @@ services:
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
 
   inventory-service:
-    build: ./inventory-service
+    build:
+      context: ./inventory-service
+      additional_contexts:
+        inventory-proto: ./contracts/proto
     container_name: inventory-service
     ports:
       - "8083:8080"
+      - "9090:9090"
     depends_on:
       inventory-db:
         condition: service_healthy

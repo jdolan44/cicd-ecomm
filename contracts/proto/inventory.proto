@@ -1,0 +1,30 @@
+syntax = "proto3";
+package catalog.v1;
+option java_multiple_files = true;
+option java_package = "com.fantastic.inventory.grpc";
+service ProductService {
+rpc GetProduct (GetProductRequest) returns (ProductResponse); // unary
+rpc UpdateProduct (UpdateProductRequest) returns (ProductResponse); // unary
+rpc ListProducts (ListProductsRequest) returns (stream ProductResponse); // server streaming
+}
+message ProductResponse {
+int64 id = 1;
+string name = 2;
+int64 unit_price_cents = 3; // money as an integer number of cents
+int32 stock_quantity = 4;
+bool discontinued = 5;
+optional string category = 6;
+optional string description = 7;
+}
+message GetProductRequest { int64 id = 1; }
+message UpdateProductRequest {
+  // Must be positive. Omitted update fields keep their stored values.
+  int64 id = 1;
+  optional string name = 2;
+  optional string category = 3;
+  optional string description = 4;
+  optional int64 unit_price_cents = 5;
+  optional int32 stock_quantity = 6;
+  optional bool discontinued = 7;
+}
+message ListProductsRequest { bool include_discontinued = 1; }
