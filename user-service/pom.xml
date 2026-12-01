@@ -97,6 +97,9 @@
 					<sourceDirectories>
 						<sourceDirectory>${project.basedir}/../contracts/proto</sourceDirectory>
 					</sourceDirectories>
+					<includes>
+						<include>user.proto</include>
+					</includes>
 					<plugins>
 						<plugin kind="binary-maven">
 							<groupId>io.grpc</groupId>
