@@ -2,8 +2,10 @@
 FROM maven:3.9.16-eclipse-temurin-17-noble AS builder
 WORKDIR /app
 
-COPY pom.xml .
-COPY src ./src
+COPY user-service/pom.xml user-service/pom.xml
+COPY user-service/src user-service/src
+COPY contracts/proto contracts/proto
+WORKDIR /app/user-service
 
 RUN mvn clean package -DskipTests
 
@@ -27,10 +29,10 @@ WORKDIR /app
 COPY --from=builder /opt/jre /opt/jre
 COPY --from=builder /tmp/user-service-passwd /etc/passwd
 COPY --from=builder /tmp/user-service-group /etc/group
-COPY --from=builder --chown=user-service:user-service /app/target/user-service-0.0.1-SNAPSHOT.jar app.jar
+COPY --from=builder --chown=user-service:user-service /app/user-service/target/user-service-0.0.1-SNAPSHOT.jar app.jar
 
 USER user-service
 
-EXPOSE 8080
+EXPOSE 8080 9090
 
 ENTRYPOINT ["/opt/jre/bin/java", "-jar", "app.jar"]
