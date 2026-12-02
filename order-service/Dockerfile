@@ -1,9 +1,10 @@
 # Build Stage
 FROM maven:3.9.16-eclipse-temurin-17-noble AS builder
-WORKDIR /app
+WORKDIR /app/order-service
 
 COPY pom.xml .
 COPY src ./src
+COPY --from=contracts-proto . /app/contracts/proto
 
 RUN mvn clean package -DskipTests
 
@@ -25,7 +26,7 @@ FROM gcr.io/distroless/base-debian12:nonroot AS worker
 WORKDIR /app
 
 COPY --from=builder /opt/jre /opt/jre
-COPY --from=builder --chown=order-service:order-service /app/target/order-service-0.0.1-SNAPSHOT.jar app.jar
+COPY --from=builder --chown=order-service:order-service /app/order-service/target/order-service-0.0.1-SNAPSHOT.jar app.jar
 COPY --from=builder /tmp/order-service-passwd /etc/passwd
 COPY --from=builder /tmp/order-service-group /etc/group
 

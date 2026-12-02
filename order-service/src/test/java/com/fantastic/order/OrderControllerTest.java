@@ -1,28 +1,35 @@
 package com.fantastic.order;
 
 import com.fantastic.order.controller.OrderController;
+import com.fantastic.order.dto.OrderDTO;
+import com.fantastic.order.dto.OrderItemDTO;
+import com.fantastic.order.dto.PlaceOrderItemRequest;
+import com.fantastic.order.dto.PlaceOrderRequest;
 import com.fantastic.order.entity.Order;
 import com.fantastic.order.entity.OrderStatus;
 import com.fantastic.order.exception.OrderNotFoundException;
+import com.fantastic.order.exception.OrderRejectedException;
+import com.fantastic.order.service.OrderLine;
 import com.fantastic.order.service.OrderService;
-import com.fantastic.order.dto.OrderDTO;
-import com.fantastic.order.dto.OrderItemDTO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -36,55 +43,70 @@ class OrderControllerTest {
     }
 
     /** What a client sends: only the user and the items. */
-    private static OrderDTO request(UUID userId, List<OrderItemDTO> items) {
-        return new OrderDTO(null, userId, null, null, null, null, items);
+    private static PlaceOrderRequest request(long userId, List<PlaceOrderItemRequest> items) {
+        return new PlaceOrderRequest(userId, items);
+    }
+
+    private ResponseEntity<OrderDTO> placeOrderWithRequestContext(PlaceOrderRequest request) {
+        MockHttpServletRequest servletRequest =
+                new MockHttpServletRequest("POST", "/api/v1/orders");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(servletRequest));
+        try {
+            return controller.placeOrder(request);
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
     }
 
     /** An order as the service returns it: the ID is set as the database would. */
     private static Order savedOrder(UUID id) {
-        Order order = new Order(uuid(7));
-        order.addItem(uuid(101), 2, 1500L);
+        Order order = new Order(7L);
+        order.addItem(101L, 2, 1500L);
         ReflectionTestUtils.setField(order, "id", id);
         return order;
     }
 
     private static void assertDescribes(Order order, OrderDTO response) {
         assertEquals(order.getId(), response.id());
-        assertEquals(uuid(7), response.userId());
+        assertEquals(7L, response.userId());
         assertEquals(OrderStatus.PENDING, response.status());
         assertEquals(3000L, response.totalCents());
         assertEquals(order.getCreatedAt(), response.createdAt());
         assertEquals(order.getUpdatedAt(), response.updatedAt());
-        assertEquals(List.of(new OrderItemDTO(uuid(101), 2, 1500L)), response.items());
+        assertEquals(List.of(new OrderItemDTO(101L, 2, 1500L)), response.items());
     }
 
     // placeOrder tests
 
     @Test void placeOrderReturnsCreatedWithLocationAndBody() {
         Order saved = savedOrder(uuid(42));
-        when(service.placeOrder(any(Order.class))).thenReturn(saved);
+        when(service.placeOrder(anyLong(), anyList())).thenReturn(saved);
 
-        ResponseEntity<OrderDTO> result = controller.placeOrder(
-                request(uuid(7), List.of(new OrderItemDTO(uuid(101), 2, 1500L))));
+        ResponseEntity<OrderDTO> result = placeOrderWithRequestContext(
+                request(7L, List.of(new PlaceOrderItemRequest(101L, 2))));
 
         assertEquals(HttpStatus.CREATED, result.getStatusCode());
-        assertEquals(URI.create("/api/orders/" + uuid(42)), result.getHeaders().getLocation());
+        assertEquals(URI.create("http://localhost/api/v1/orders/" + uuid(42)),
+                result.getHeaders().getLocation());
         assertDescribes(saved, result.getBody());
     }
 
-    @Test void placeOrderPassesTheRequestedOrderToTheService() {
-        when(service.placeOrder(any(Order.class))).thenReturn(savedOrder(uuid(42)));
+    @Test void placeOrderPassesTheUserAndLinesToTheService() {
+        when(service.placeOrder(anyLong(), anyList())).thenReturn(savedOrder(uuid(42)));
 
-        controller.placeOrder(request(uuid(9), List.of(
-                new OrderItemDTO(uuid(101), 2, 1500L),
-                new OrderItemDTO(uuid(102), 1, 250L))));
+        placeOrderWithRequestContext(request(9L, List.of(
+                new PlaceOrderItemRequest(101L, 2),
+                new PlaceOrderItemRequest(102L, 1))));
 
-        ArgumentCaptor<Order> placed = ArgumentCaptor.forClass(Order.class);
-        verify(service).placeOrder(placed.capture());
-        assertEquals(uuid(9), placed.getValue().getUserId());
-        assertEquals(OrderStatus.PENDING, placed.getValue().getStatus());
-        assertEquals(3250L, placed.getValue().getTotalCents());
-        assertEquals(2, placed.getValue().getItems().size());
+        verify(service).placeOrder(9L, List.of(new OrderLine(101L, 2), new OrderLine(102L, 1)));
+    }
+
+    @Test void placeOrderPropagatesRejection() {
+        OrderRejectedException rejection = OrderRejectedException.userNotFound(9L);
+        when(service.placeOrder(anyLong(), anyList())).thenThrow(rejection);
+
+        assertSame(rejection, assertThrows(OrderRejectedException.class,
+                () -> controller.placeOrder(request(9L, List.of(new PlaceOrderItemRequest(101L, 1))))));
     }
 
     // getOrderById tests
