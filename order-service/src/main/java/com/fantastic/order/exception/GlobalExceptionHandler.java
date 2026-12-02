@@ -1,6 +1,7 @@
 package com.fantastic.order.exception;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -13,6 +14,9 @@ import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    /** 422 Unprocessable Content; a number, so it does not depend on the HttpStatus constant's name. */
+    static final int UNPROCESSABLE_CONTENT = 422;
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
@@ -48,6 +52,20 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Map<String, String> handleOrderValidation(OrderValidationException ex) {
         return Map.of("error", ex.getMessage());
+    }
+
+    /** An unknown or deactivated user, or an unknown, discontinued or unpriced product. */
+    @ExceptionHandler(OrderRejectedException.class)
+    public ResponseEntity<Map<String, String>> handleOrderRejected(OrderRejectedException ex) {
+        return ResponseEntity.status(UNPROCESSABLE_CONTENT)
+                .body(Map.of("error", ex.getMessage(), "reason", ex.getReason().name()));
+    }
+
+    /** user-service or inventory-service failed or did not answer before the deadline. */
+    @ExceptionHandler(DependencyUnavailableException.class)
+    @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+    public Map<String, String> handleDependencyUnavailable(DependencyUnavailableException ex) {
+        return Map.of("error", ex.getMessage(), "dependency", ex.getDependency());
     }
 
     @ExceptionHandler(OrderNotFoundException.class)

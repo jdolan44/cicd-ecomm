@@ -1,21 +1,42 @@
 # order-service
 ### *Owner: J.W. Coddington*
+### **NOTE**: Prompted and provided for your convenience, i.e. my methods are too esoteric
 ## What works so far
 
 | Method | Path | Result |
 | --- | --- | --- |
-| POST | `/api/orders` | Saves a `PENDING` order with its items; `201` + `Location` |
-| GET | `/api/orders/{id}` | One order, `404` if unknown |
-| GET | `/api/orders?status=PENDING` | Orders in that status; without `status`, all orders |
+| POST | `/api/v1/orders` | Checks the user and products over gRPC, copies prices from inventory, saves a `PENDING` order; `201` + `Location` |
+| GET | `/api/v1/orders/{id}` | One order, `404` if unknown |
+| GET | `/api/v1/orders?status=PENDING` | Orders in that status; without `status`, all orders |
 
 ```json
-{ "userId": "3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b",
-  "items": [ { "productId": "9a1c7e42-6b3d-4f58-8e2a-7d5c4b3a2f10", "quantity": 2, "unitPriceCents": 1500 } ] }
+{ "userId": 7,
+  "items": [ { "productId": 42, "quantity": 2 } ] }
 ```
 
-Order, user and product IDs are UUIDs; the order ID is generated here. Money is
-an integer number of cents. Nothing is checked against user-service or
-inventory-service yet, and no events are published or consumed yet.
+User and product IDs are numbers, as in `contracts/proto`; the order ID is a
+UUID generated here. Money is an integer number of cents. The unit price of
+each item is copied from inventory-service when the order is placed; a
+`unitPriceCents` sent by the client is ignored.
+
+### What POST /api/v1/orders checks
+
+Before saving, the service calls `UserService.GetUser` (user-service) and
+`ProductService.GetProduct` (inventory-service) once per distinct product.
+Every call has a deadline (`GRPC_DEADLINE`, 2s by default).
+
+| Situation | Answer |
+| --- | --- |
+| Invalid body (missing or non-positive IDs, quantity < 1) | `400`, nothing called |
+| Unknown user | `422`, `"reason": "USER_NOT_FOUND"` |
+| User not active | `422`, `"reason": "USER_DEACTIVATED"` |
+| Unknown product | `422`, `"reason": "PRODUCT_NOT_FOUND"` |
+| Discontinued product | `422`, `"reason": "PRODUCT_DISCONTINUED"` |
+| Product without a price | `422`, `"reason": "PRODUCT_HAS_NO_PRICE"` |
+| user-service or inventory-service down, failing or slower than the deadline | `503`, `"dependency": "user-service"` (or `inventory-service`) |
+
+Nothing is saved unless every check passes. No events are published or
+consumed yet.
 
 ## Run Independently
 
@@ -36,6 +57,20 @@ clear of the catalog one on 5432. The service listens on http://localhost:8080
 the first time the container starts, so after changing them run
 `docker rm -f orderdb` and start it again.
 
+POST /api/v1/orders needs user-service and inventory-service reachable over gRPC.
+`USER_GRPC_TARGET` and `INVENTORY_GRPC_TARGET` in `.env` default to the ports
+docker-compose publishes (`static://localhost:9091` and
+`static://localhost:9090`). Without them, GETs still work and POST answers
+`503`.
+
+The build generates the gRPC stubs from `../contracts/proto`, so run Maven
+from this folder inside the full repository. To build the image on its own,
+pass that folder as a second build context:
+
+```powershell
+docker build --build-context contracts-proto=../contracts/proto -t order-service .
+```
+
 ## Run Compose
 ...
 
@@ -46,3 +81,8 @@ mvn test "-Dtest=!*IntegrationTest" "-Dsurefire.failIfNoSpecifiedTests=false"   
 mvn test "-Dtest=*IntegrationTest" "-Djacoco.skip=true"                         # needs Docker (Testcontainers)
 mvn test-compile org.pitest:pitest-maven:mutationCoverage                       # mutation tests
 ```
+
+The gRPC tests need no other service: `UserClientTest`, `InventoryClientTest`
+and `PlaceOrderGrpcWebTest` run against in-process fakes of user-service and
+inventory-service (`src/test/.../grpc`), covering success, each rejection, a
+failing service and a deadline that expires.

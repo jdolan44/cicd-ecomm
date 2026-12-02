@@ -20,9 +20,9 @@ public class OrderItem {
     @Column(nullable = false)
     private int lineNumber;
 
-    /** The inventory-service product ID. */
+    /** The inventory-service product ID (int64 in inventory.proto). */
     @Column(nullable = false)
-    private UUID productId;
+    private Long productId;
 
     @Column(nullable = false)
     private int quantity;
@@ -35,7 +35,7 @@ public class OrderItem {
         // for JPA
     }
 
-    OrderItem(Order order, int lineNumber, UUID productId, int quantity, long unitPriceCents) {
+    OrderItem(Order order, int lineNumber, long productId, int quantity, long unitPriceCents) {
         this.order = order;
         this.lineNumber = lineNumber;
         this.productId = productId;
@@ -55,7 +55,7 @@ public class OrderItem {
         return lineNumber;
     }
 
-    public UUID getProductId() {
+    public Long getProductId() {
         return productId;
     }
 

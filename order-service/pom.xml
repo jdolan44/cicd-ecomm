@@ -32,6 +32,27 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-webmvc</artifactId>
 		</dependency>
+		<!-- gRPC clients for user-service and inventory-service. Stubs are
+		     generated from ../contracts/proto (see protobuf-maven-plugin). -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-grpc-client</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.grpc</groupId>
+			<artifactId>grpc-protobuf</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.grpc</groupId>
+			<artifactId>grpc-stub</artifactId>
+		</dependency>
+
+		<!-- Writes metadata for order.grpc.* (OrderGrpcProperties) so IDEs know the property. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-configuration-processor</artifactId>
+			<optional>true</optional>
+		</dependency>
 
 		<dependency>
 			<groupId>org.postgresql</groupId>
@@ -73,10 +94,29 @@
 			<artifactId>testcontainers-postgresql</artifactId>
 			<scope>test</scope>
 		</dependency>
+		<!-- In-process gRPC servers and channels for the fake user and inventory services in tests. -->
+		<dependency>
+			<groupId>io.grpc</groupId>
+			<artifactId>grpc-inprocess</artifactId>
+			<scope>test</scope>
+		</dependency>
 	</dependencies>
 
 	<build>
 		<plugins>
+
+			<!-- Generates the user-service and inventory-service stubs from the
+			     shared contracts. Version, protoc and the grpc-java plugin come
+			     from spring-boot-starter-parent. -->
+			<plugin>
+				<groupId>io.github.ascopes</groupId>
+				<artifactId>protobuf-maven-plugin</artifactId>
+				<configuration>
+					<sourceDirectories>
+						<sourceDirectory>${project.basedir}/../contracts/proto</sourceDirectory>
+					</sourceDirectories>
+				</configuration>
+			</plugin>
 
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
@@ -102,9 +142,13 @@
                         <configuration>
                             <excludes>
                                 <exclude>com/fantastic/order/OrderApplication.class</exclude>
+                                <exclude>com/fantastic/order/config/*</exclude>
                                 <exclude>com/fantastic/order/entity/*</exclude>
-                                <exclude>com/fantastic/order/transfer/*</exclude>
+                                <exclude>com/fantastic/order/dto/*</exclude>
                                 <exclude>com/fantastic/order/exception/*</exclude>
+                                <!-- Generated from contracts/proto -->
+                                <exclude>com/fantastic/inventory/grpc/**</exclude>
+                                <exclude>com/fantastic/user/grpc/**</exclude>
                             </excludes>
                         </configuration>
                     </execution>
@@ -117,9 +161,13 @@
                         <configuration>
                             <excludes>
                                 <exclude>com/fantastic/order/OrderApplication.class</exclude>
+                                <exclude>com/fantastic/order/config/*</exclude>
                                 <exclude>com/fantastic/order/entity/*</exclude>
-                                <exclude>com/fantastic/order/transfer/*</exclude>
+                                <exclude>com/fantastic/order/dto/*</exclude>
                                 <exclude>com/fantastic/order/exception/*</exclude>
+                                <!-- Generated from contracts/proto -->
+                                <exclude>com/fantastic/inventory/grpc/**</exclude>
+                                <exclude>com/fantastic/user/grpc/**</exclude>
                             </excludes>
                             <rules>
                                 <rule>
@@ -153,10 +201,14 @@
                     <targetClasses>
                         <param>com.fantastic.order.service.OrderService</param>
                         <param>com.fantastic.order.controller.OrderController</param>
+                        <param>com.fantastic.order.client.UserClient</param>
+                        <param>com.fantastic.order.client.InventoryClient</param>
                     </targetClasses>
                     <targetTests>
                         <param>com.fantastic.order.OrderServiceTest</param>
                         <param>com.fantastic.order.OrderControllerTest</param>
+                        <param>com.fantastic.order.client.UserClientTest</param>
+                        <param>com.fantastic.order.client.InventoryClientTest</param>
                     </targetTests>
                     <excludedTestClasses>
                         <param>*IntegrationTest</param>
