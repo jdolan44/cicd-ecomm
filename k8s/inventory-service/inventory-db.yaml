@@ -1,17 +1,29 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: inventory-db
+spec:
+  selector:
+    app: inventory-db
+  ports:
+    - port: 5432
+      targetPort: 5432
+      protocol: TCP
+---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: db
+  name: inventory-db
 spec:
-  serviceName: db
+  serviceName: inventory-db
   replicas: 1
   selector:
     matchLabels:
-      app: db
+      app: inventory-db
   template:
     metadata:
       labels:
-        app: db
+        app: inventory-db
     spec:
       containers:
         - name: postgres
@@ -22,18 +34,18 @@ spec:
             - name: POSTGRES_DB
               valueFrom:
                 secretKeyRef:
-                  name: catalog-db
-                  key: POSTGRES_DB
+                  name: ecommerce-db
+                  key: INVENTORY_DB_NAME
             - name: POSTGRES_USER
               valueFrom:
                 secretKeyRef:
-                  name: catalog-db
-                  key: POSTGRES_USER
+                  name: ecommerce-db
+                  key: INVENTORY_DB_USER
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: catalog-db
-                  key: POSTGRES_PASSWORD
+                  name: ecommerce-db
+                  key: INVENTORY_DB_PASS
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata
           volumeMounts:
@@ -45,7 +57,6 @@ spec:
                 - /bin/sh
                 - -c
                 - pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
-            initialDelaySeconds: 5
             periodSeconds: 10
   volumeClaimTemplates:
     - metadata:
@@ -57,16 +68,3 @@ spec:
         resources:
           requests:
             storage: 1Gi
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: db
-spec:
-  selector:
-    app: db
-  ports:
-    - port: 5432
-      targetPort: 5432
-      protocol: TCP
-  type: ClusterIP
