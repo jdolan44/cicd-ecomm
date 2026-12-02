@@ -136,20 +136,35 @@ default:
   extends: [.service-job, .dind]
   image: docker:27
   cache: []
+  before_script:
+    - cd "$CI_PROJECT_DIR"
+  rules:
+    - if: '$FORCE_REBUILD == "true" || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        paths:
+          - $SERVICE_DIR/src/**/*
+          - $SERVICE_DIR/pom.xml
+          - $SERVICE_DIR/Dockerfile*
+          - contracts/**/*
+          - .gitlab-ci.yml
+  variables:
+    DOCKER_BUILD_ARGS: ""
+    DOCKER_CONTEXT: "."
 
   script:
     # Login to GitLab Container Registry
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
 
     # Build once with both tags
-    - docker build -f Dockerfile -t "$CI_REGISTRY_IMAGE/$SERVICE_DIR:latest" -t "$CI_REGISTRY_IMAGE/$SERVICE_DIR:$CI_COMMIT_SHORT_SHA" .
+    - docker build $DOCKER_BUILD_ARGS -f "$DOCKERFILE_PATH" -t "$CI_REGISTRY_IMAGE/$IMAGE_NAME:latest" -t "$CI_REGISTRY_IMAGE/$IMAGE_NAME:$CI_COMMIT_SHORT_SHA" "$DOCKER_CONTEXT"
 
     # Push both tags
-    - docker push "$CI_REGISTRY_IMAGE/$SERVICE_DIR:$CI_COMMIT_SHORT_SHA"
-    - docker push "$CI_REGISTRY_IMAGE/$SERVICE_DIR:latest"
+    - docker push "$CI_REGISTRY_IMAGE/$IMAGE_NAME:$CI_COMMIT_SHORT_SHA"
+    - docker push "$CI_REGISTRY_IMAGE/$IMAGE_NAME:latest"
 
     # Record image digest
-    - echo "IMAGE_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$CI_REGISTRY_IMAGE/$SERVICE_DIR:$CI_COMMIT_SHORT_SHA")" >> image.env
+    - echo "IMAGE_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$CI_REGISTRY_IMAGE/$IMAGE_NAME:$CI_COMMIT_SHORT_SHA")" >> "$SERVICE_DIR/image.env"
 
   artifacts:
     reports:
@@ -170,10 +185,13 @@ inventory-mutation-test:
 inventory-package-jar:
   extends: [.package-jar, .inventory-changes]
 
-# Docker image publishing is disabled.
-# inventory-docker-image:
-#   extends: [.docker-image, .inventory-changes]
-#   needs: ["inventory-package-jar"]
+inventory-docker-image:
+  extends: [.docker-image, .inventory-changes]
+  variables:
+    IMAGE_NAME: inventory-api
+    DOCKERFILE_PATH: inventory-service/Dockerfile
+    DOCKER_BUILD_ARGS: "--build-context inventory-proto=contracts/proto"
+    DOCKER_CONTEXT: inventory-service
 
 order-build:
   extends: [.build, .order-changes]
@@ -190,10 +208,13 @@ order-mutation-test:
 order-package-jar:
   extends: [.package-jar, .order-changes]
 
-# Docker image publishing is disabled.
-# order-docker-image:
-#   extends: [.docker-image, .order-changes]
-#   needs: ["order-package-jar"]
+order-docker-image:
+  extends: [.docker-image, .order-changes]
+  variables:
+    IMAGE_NAME: order-api
+    DOCKERFILE_PATH: order-service/Dockerfile
+    DOCKER_BUILD_ARGS: "--build-context contracts-proto=contracts/proto"
+    DOCKER_CONTEXT: order-service
 
 user-build:
   extends: [.build, .user-changes]
@@ -213,7 +234,8 @@ user-build:
 user-package-jar:
   extends: [.package-jar, .user-changes]
 
-# Docker image publishing is disabled.
-# user-docker-image:
-#   extends: [.docker-image, .user-changes]
-#   needs: ["user-package-jar"]
+user-docker-image:
+  extends: [.docker-image, .user-changes]
+  variables:
+    IMAGE_NAME: user-api
+    DOCKERFILE_PATH: user-service/Dockerfile
