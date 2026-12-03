@@ -1,0 +1,41 @@
+# Single public HTTP entry point for the shop.
+#
+# One Ingress routes each REST prefix to its service's http port (8080). It is
+# served by cloud-provider-kind's built-in Ingress controller; in port-mapping
+# mode the gateway is reached on one localhost port (see k8s/README.md).
+#
+# Not reachable from outside the cluster:
+#   - gRPC (9090) on user-api and inventory-api - no rule points at it
+#   - user-db, order-db, inventory-db (5432)    - no rule points at them
+#   - /actuator/**                               - outside every routed prefix, so 404
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ecommerce
+spec:
+  ingressClassName: cloud-provider-kind
+  rules:
+    - host: shop.local 
+      http:
+        paths:
+          - path: /api/v1/users
+            pathType: Prefix
+            backend:
+              service:
+                name: user-api
+                port:
+                  number: 8080
+          - path: /api/v1/products
+            pathType: Prefix
+            backend:
+              service:
+                name: inventory-api
+                port:
+                  number: 8080
+          - path: /api/v1/orders
+            pathType: Prefix
+            backend:
+              service:
+                name: order-api
+                port:
+                  number: 8080
