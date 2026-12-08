@@ -1,0 +1,103 @@
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: user-service
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: local-kafka
+spec:
+  authentication:
+    type: tls
+  authorization:
+    type: simple
+    acls:
+      - resource:
+          type: topic
+          name: user-events
+          patternType: literal
+        operations:
+          - Write
+          - Describe
+        host: "*"
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: order-service
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: local-kafka
+spec:
+  authentication:
+    type: tls
+  authorization:
+    type: simple
+    acls:
+    - resource:
+        type: topic
+        name: order-events
+        patternType: literal
+      operations:
+        - Write
+        - Describe
+      host: "*"
+    - resource:
+        type: topic
+        name: inventory-events
+        patternType: literal
+      operations:
+        - Read
+        - Describe
+      host: "*"
+    - resource:
+        type: topic
+        name: user-events
+        patternType: literal
+      operations:
+        - Read
+        - Describe
+      host: "*"
+    - resource:
+        type: group
+        name: order-service
+        patternType: literal
+      operations:
+        - Read
+      host: "*"
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: inventory-service
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: local-kafka
+spec:
+  authentication:
+    type: tls
+  authorization:
+    type: simple
+    acls:
+    - resource:
+        type: topic
+        name: inventory-events
+        patternType: literal
+      operations:
+        - Write
+        - Describe
+      host: "*"
+    - resource:
+        type: topic
+        name: order-events
+        patternType: literal
+      operations:
+        - Read
+        - Describe
+      host: "*"
+    - resource:
+        type: group
+        name: inventory-service
+        patternType: literal
+      operations:
+        - Read
+      host: "*"
