@@ -1,33 +1,44 @@
-@baseUrl = http://localhost:8081
+# Kind Ingress address and host-based routing.
+# Follow relay logs in another terminal with:
+# kubectl logs -n default deployment/user-api -f
+@baseUrl = http://172.18.0.5
+@ingressHost = shop.local
+# Send Register a user first; later requests use its returned ID.
 @userId = {{registerUser.response.body.$.id}}
 
 ### Register a user
+# Each run gets a unique username and email, so it can be repeated.
 # @name registerUser
 POST {{baseUrl}}/api/v1/users
+Host: {{ingressHost}}
 Content-Type: application/json
 
 {
-  "username": "jon",
-  "email": "jon@example.com",
-  "displayName": "Jon Purvis"
+  "username": "relay-{{$guid}}",
+  "email": "relay-{{$guid}}@example.com",
+  "displayName": "kafka event test"
 }
 
 ### Get a user by ID
 GET {{baseUrl}}/api/v1/users/{{userId}}
+Host: {{ingressHost}}
 Accept: application/json
 
 ### Get the current user
 GET {{baseUrl}}/api/v1/users/me
+Host: {{ingressHost}}
 X-User-Id: {{userId}}
 Accept: application/json
 
 ### Deactivate a user
 PATCH {{baseUrl}}/api/v1/users/{{userId}}/deactivate
+Host: {{ingressHost}}
 Accept: application/json
 
 ### Reject an invalid user
 # Expected: 400 Bad Request
 POST {{baseUrl}}/api/v1/users
+Host: {{ingressHost}}
 Content-Type: application/json
 
 {
@@ -39,9 +50,11 @@ Content-Type: application/json
 ### Reject lookup for a user that does not exist
 # Expected: 404 Not Found
 GET {{baseUrl}}/api/v1/users/999999
+Host: {{ingressHost}}
 Accept: application/json
 
 ### Reject deactivation for a user that does not exist
 # Expected: 404 Not Found
 PATCH {{baseUrl}}/api/v1/users/999999/deactivate
+Host: {{ingressHost}}
 Accept: application/json
