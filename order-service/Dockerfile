@@ -9,7 +9,7 @@ COPY --from=contracts-proto . /app/contracts/proto
 RUN mvn clean package -DskipTests
 
 RUN $JAVA_HOME/bin/jlink \
-	--add-modules java.base,java.compiler,java.desktop,java.instrument,java.logging,java.management,java.naming,java.security.jgss,java.sql,java.transaction.xa,java.xml,jdk.crypto.ec,jdk.unsupported \
+	--add-modules java.base,java.compiler,java.desktop,java.instrument,java.logging,java.management,java.naming,java.security.jgss,java.security.sasl,java.sql,java.transaction.xa,java.xml,jdk.crypto.ec,jdk.unsupported \
 	--strip-debug \
 	--no-man-pages \
 	--no-header-files \

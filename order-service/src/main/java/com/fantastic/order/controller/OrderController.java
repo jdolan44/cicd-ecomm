@@ -44,6 +44,16 @@ public class OrderController {
                 .body(OrderDTO.from(order));
     }
 
+    /**
+     * Cancels a CONFIRMED order: 200 with the CANCELLED order; 409 if the
+     * order is PENDING or REJECTED. The stock is released asynchronously by
+     * inventory-service once it has consumed OrderCancelled.
+     */
+    @PostMapping("/{id}/cancel")
+    public OrderDTO cancelOrder(@PathVariable UUID id) {
+        return OrderDTO.from(service.cancelOrder(id));
+    }
+
     @GetMapping("/{id}")
     public OrderDTO getOrderById(@PathVariable UUID id) {
         return OrderDTO.from(service.getOrderById(id));

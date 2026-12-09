@@ -1,20 +1,21 @@
 package com.fantastic.order.entity;
 
 import jakarta.persistence.*;
+import org.springframework.data.domain.Persistable;
 
 import java.time.Instant;
 import java.util.UUID;
 
 /**
  * An event waiting to be published to Kafka. It is written in the same
- * transaction as the order change it describes, and a relay publishes it later.
- * Not used yet: the table exists so the schema is ready.
+ * transaction as the order change it describes, and OutboxRelay publishes it
+ * later, so an order is never saved without its event or the other way round.
  */
 @Entity
 @Table(name = "outbox")
-public class OutboxEvent {
+public class OutboxEvent implements Persistable<UUID> {
 
-    /** The eventId consumers record to recognise duplicates. */
+    /** The eventId consumers record to recognise duplicates; the same value is in the payload. */
     @Id
     private UUID eventId;
 
@@ -23,12 +24,13 @@ public class OutboxEvent {
 
     /** Kafka message key: the order ID. */
     @Column(nullable = false)
-    private String eventKey;
+    private String messageKey;
 
-    @Column(nullable = false)
-    private String eventType;
-
-    /** The event as JSON. */
+    /**
+     * The whole event envelope as JSON, exactly as it is sent: eventId,
+     * eventType, eventVersion, occurredAt and payload. The event type is read
+     * from here; there is no separate column for it.
+     */
     @Column(nullable = false, columnDefinition = "text")
     private String payload;
 
@@ -38,21 +40,44 @@ public class OutboxEvent {
     /** Null until the relay has published the event. */
     private Instant publishedAt;
 
+    /** The ID is assigned here, so tell Spring Data to insert rather than merge. */
+    @Transient
+    private boolean isNew = true;
+
     protected OutboxEvent() {
         // for JPA
     }
 
-    public OutboxEvent(String topic, String eventKey, String eventType, String payload) {
-        this.eventId = UUID.randomUUID();
+    public OutboxEvent(String topic, String messageKey, String payload) {
+        this(UUID.randomUUID(), topic, messageKey, payload);
+    }
+
+    public OutboxEvent(UUID eventId, String topic, String messageKey, String payload) {
+        this.eventId = eventId;
         this.topic = topic;
-        this.eventKey = eventKey;
-        this.eventType = eventType;
+        this.messageKey = messageKey;
         this.payload = payload;
         this.createdAt = Instant.now();
     }
 
+    @PostLoad
+    @PostPersist
+    void markNotNew() {
+        this.isNew = false;
+    }
+
     public void markPublished() {
         this.publishedAt = Instant.now();
+    }
+
+    @Override
+    public UUID getId() {
+        return eventId;
+    }
+
+    @Override
+    public boolean isNew() {
+        return isNew;
     }
 
     public UUID getEventId() {
@@ -63,12 +88,8 @@ public class OutboxEvent {
         return topic;
     }
 
-    public String getEventKey() {
-        return eventKey;
-    }
-
-    public String getEventType() {
-        return eventType;
+    public String getMessageKey() {
+        return messageKey;
     }
 
     public String getPayload() {

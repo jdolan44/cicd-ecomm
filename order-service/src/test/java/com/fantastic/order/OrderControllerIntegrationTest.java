@@ -77,13 +77,13 @@ class OrderControllerIntegrationTest extends PostgresIntegrationTestBase {
     }
 
     @Test
-    void schemaHasAllFiveTables() {
+    void schemaHasAllTables() {
         List<?> tables = entityManager.createNativeQuery(
                 "select table_name from information_schema.tables where table_schema = 'public'")
                 .getResultList();
 
         assertThat(tables.stream().map(String::valueOf)).contains(
-                "orders", "order_items", "outbox", "processed_events");
+                "orders", "order_items", "outbox", "processed_events", "known_users");
     }
 
     @Test

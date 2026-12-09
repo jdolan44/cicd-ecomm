@@ -7,6 +7,7 @@ import com.fantastic.order.dto.PlaceOrderItemRequest;
 import com.fantastic.order.dto.PlaceOrderRequest;
 import com.fantastic.order.entity.Order;
 import com.fantastic.order.entity.OrderStatus;
+import com.fantastic.order.exception.OrderConflictException;
 import com.fantastic.order.exception.OrderNotFoundException;
 import com.fantastic.order.exception.OrderRejectedException;
 import com.fantastic.order.service.OrderLine;
@@ -107,6 +108,27 @@ class OrderControllerTest {
 
         assertSame(rejection, assertThrows(OrderRejectedException.class,
                 () -> controller.placeOrder(request(9L, List.of(new PlaceOrderItemRequest(101L, 1))))));
+    }
+
+    // cancelOrder tests
+
+    @Test void cancelOrderReturnsTheCancelledOrder() {
+        Order order = savedOrder(uuid(42));
+        order.confirm();
+        order.cancel();
+        when(service.cancelOrder(uuid(42))).thenReturn(order);
+
+        OrderDTO response = controller.cancelOrder(uuid(42));
+
+        assertEquals(uuid(42), response.id());
+        assertEquals(OrderStatus.CANCELLED, response.status());
+    }
+
+    @Test void cancelOrderPropagatesConflict() {
+        OrderConflictException conflict = OrderConflictException.cannotCancel(uuid(42), OrderStatus.PENDING);
+        when(service.cancelOrder(uuid(42))).thenThrow(conflict);
+
+        assertSame(conflict, assertThrows(OrderConflictException.class, () -> controller.cancelOrder(uuid(42))));
     }
 
     // getOrderById tests

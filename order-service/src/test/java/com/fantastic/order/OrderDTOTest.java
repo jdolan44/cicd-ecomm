@@ -30,9 +30,21 @@ class OrderDTOTest {
         assertEquals(3250L, dto.totalCents());
         assertEquals(order.getCreatedAt(), dto.createdAt());
         assertEquals(order.getUpdatedAt(), dto.updatedAt());
+        assertNull(dto.rejectionReason());
         assertEquals(List.of(
                 new OrderItemDTO(101L, 2, 1500L),
                 new OrderItemDTO(102L, 1, 250L)), dto.items());
+    }
+
+    @Test void fromCarriesTheRejectionReason() {
+        Order order = new Order(7L);
+        order.addItem(101L, 1, 1500L);
+        order.reject("OUT_OF_STOCK");
+
+        OrderDTO dto = OrderDTO.from(order);
+
+        assertEquals(OrderStatus.REJECTED, dto.status());
+        assertEquals("OUT_OF_STOCK", dto.rejectionReason());
     }
 
     @Test void fromKeepsLineNumbersAsItemOrder() {
