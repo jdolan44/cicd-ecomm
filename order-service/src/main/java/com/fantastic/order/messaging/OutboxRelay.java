@@ -78,6 +78,7 @@ public class OutboxRelay {
         try {
             kafka.send(event.getTopic(), event.getMessageKey(), event.getPayload())
                     .get(sendTimeout.toMillis(), TimeUnit.MILLISECONDS);
+            log.info("Published event {} to topic {}", event.getEventId(), event.getTopic());
             return true;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
