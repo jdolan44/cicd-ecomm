@@ -3,6 +3,8 @@ package com.fantastic.inventory;
 import com.fantastic.inventory.entity.Product;
 import com.fantastic.inventory.exception.ProductNotFoundException;
 import com.fantastic.inventory.exception.ProductValidationException;
+import com.fantastic.inventory.repository.InventoryReservationRepository;
+import com.fantastic.inventory.repository.ProductRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,6 +25,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class ProductServiceTest {
     @Mock ProductRepository repository;
+    @Mock InventoryReservationRepository reservationRepository;
     @InjectMocks ProductService service;
 
     //getAll tests

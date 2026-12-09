@@ -2,6 +2,7 @@ package com.fantastic.inventory;
 
 import tools.jackson.databind.JsonNode;
 import com.fantastic.inventory.entity.Product;
+import com.fantastic.inventory.repository.ProductRepository;
 import com.fantastic.inventory.transfer.ProductRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
