@@ -124,6 +124,15 @@
             <version>6.0.53</version>
             <scope>provided</scope>
         </dependency>
+        <!--Kafka-->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-kafka</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
     </dependencies>
 
     <build>
@@ -242,6 +251,7 @@
                     </targetClasses>
                     <targetTests>
                         <param>com.fantastic.inventory.ProductServiceTest</param>
+                        <param>com.fantastic.inventory.ProductReservationTest</param>
                         <param>com.fantastic.inventory.ProductControllerTest</param>
                     </targetTests>
                     <verbose>true</verbose>
