@@ -4,6 +4,7 @@ import com.fantastic.order.controller.OrderController;
 import com.fantastic.order.entity.Order;
 import com.fantastic.order.entity.OrderStatus;
 import com.fantastic.order.exception.DependencyUnavailableException;
+import com.fantastic.order.exception.OrderConflictException;
 import com.fantastic.order.exception.OrderNotFoundException;
 import com.fantastic.order.exception.OrderRejectedException;
 import com.fantastic.order.exception.OrderValidationException;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
@@ -202,6 +204,57 @@ class OrderControllerWebTest {
         postOrder(validBody())
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Order total is too large"));
+    }
+
+    // cancel
+
+    @Test void cancelReturns200WithTheCancelledOrder() throws Exception {
+        Order order = order(ORDER);
+        order.confirm();
+        order.cancel();
+        when(service.cancelOrder(ORDER_ID)).thenReturn(order);
+
+        mvc.perform(post("/api/v1/orders/" + ORDER + "/cancel"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(ORDER))
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
+    @Test void cancelAnswers409WhenTheOrderIsNotConfirmed() throws Exception {
+        when(service.cancelOrder(ORDER_ID))
+                .thenThrow(OrderConflictException.cannotCancel(ORDER_ID, OrderStatus.PENDING));
+
+        mvc.perform(post("/api/v1/orders/" + ORDER + "/cancel"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.error").value(
+                        "Order " + ORDER + " is PENDING; only a CONFIRMED order can be cancelled"));
+    }
+
+    @Test void cancelAnswers409WhenTheOrderChangedAtTheSameTime() throws Exception {
+        when(service.cancelOrder(ORDER_ID))
+                .thenThrow(new ObjectOptimisticLockingFailureException(Order.class, ORDER_ID));
+
+        mvc.perform(post("/api/v1/orders/" + ORDER + "/cancel"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("The order was changed at the same time; read it again and retry"));
+    }
+
+    @Test void cancelAnswers404ForAnUnknownOrder() throws Exception {
+        when(service.cancelOrder(ORDER_ID)).thenThrow(new OrderNotFoundException(ORDER_ID));
+
+        mvc.perform(post("/api/v1/orders/" + ORDER + "/cancel"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test void rejectedOrderShowsItsReason() throws Exception {
+        Order order = order(ORDER);
+        order.reject("OUT_OF_STOCK");
+        when(service.getOrderById(ORDER_ID)).thenReturn(order);
+
+        mvc.perform(get("/api/v1/orders/" + ORDER))
+                .andExpect(jsonPath("$.status").value("REJECTED"))
+                .andExpect(jsonPath("$.rejectionReason").value("OUT_OF_STOCK"));
     }
 
     // reads

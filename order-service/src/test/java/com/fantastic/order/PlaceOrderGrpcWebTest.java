@@ -4,10 +4,16 @@ import com.fantastic.inventory.grpc.ProductServiceGrpc;
 import com.fantastic.order.client.InventoryClient;
 import com.fantastic.order.client.UserClient;
 import com.fantastic.order.config.OrderGrpcProperties;
+import com.fantastic.order.config.OrderKafkaProperties;
 import com.fantastic.order.controller.OrderController;
 import com.fantastic.order.entity.Order;
+import com.fantastic.order.entity.OutboxEvent;
 import com.fantastic.order.grpc.FakeGrpcServer;
+import com.fantastic.order.messaging.OrderOutbox;
+import com.fantastic.order.messaging.factory.EventFactory;
+import com.fantastic.order.messaging.factory.OrderEventFactory;
 import com.fantastic.order.repository.OrderRepository;
+import com.fantastic.order.repository.OutboxEventRepository;
 import com.fantastic.order.service.OrderService;
 import com.fantastic.user.grpc.v1.UserServiceGrpc;
 import com.fantastic.user.grpc.v1.UserStatusValue;
@@ -26,12 +32,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -42,8 +50,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Only the database is mocked.
  */
 @WebMvcTest(controllers = OrderController.class, properties = "order.grpc.deadline=300ms")
-@Import({OrderService.class, UserClient.class, InventoryClient.class})
-@EnableConfigurationProperties(OrderGrpcProperties.class)
+@Import({OrderService.class, OrderOutbox.class, OrderEventFactory.class, EventFactory.class,
+        UserClient.class, InventoryClient.class})
+@EnableConfigurationProperties({OrderGrpcProperties.class, OrderKafkaProperties.class})
 class PlaceOrderGrpcWebTest {
 
     static final UUID ORDER_ID = UUID.fromString("00000000-0000-0000-0000-000000000042");
@@ -65,11 +74,18 @@ class PlaceOrderGrpcWebTest {
         ProductServiceGrpc.ProductServiceBlockingStub productStub(FakeGrpcServer grpc) {
             return ProductServiceGrpc.newBlockingStub(grpc.channel());
         }
+
+        /** No database here, so no transactions: the repositories are mocks. */
+        @Bean
+        TransactionOperations transactionOperations() {
+            return TransactionOperations.withoutTransaction();
+        }
     }
 
     @Autowired MockMvc mvc;
     @Autowired FakeGrpcServer grpc;
     @MockitoBean OrderRepository repository;
+    @MockitoBean OutboxEventRepository outbox;
 
     @BeforeEach
     void reset() {
@@ -121,6 +137,10 @@ class PlaceOrderGrpcWebTest {
         assertEquals(List.of(7L), grpc.users.requestedIds());
         assertEquals(List.of(101L, 102L), grpc.products.requestedIds());
         verify(repository).save(any(Order.class));
+        verify(outbox).save(argThat((OutboxEvent event) ->
+                event.getPayload().contains("\"eventType\":\"OrderPlaced\"")
+                        && event.getTopic().equals("order-events")
+                        && event.getMessageKey().equals(ORDER_ID.toString())));
     }
 
     @Test void aProductOnSeveralLinesIsLookedUpOnce() throws Exception {
@@ -148,6 +168,7 @@ class PlaceOrderGrpcWebTest {
 
         assertEquals(List.of(), grpc.products.requestedIds());
         verify(repository, never()).save(any());
+        verifyNoInteractions(outbox);
     }
 
     @Test void deactivatedUserIsRejected() throws Exception {
@@ -160,6 +181,7 @@ class PlaceOrderGrpcWebTest {
                 .andExpect(jsonPath("$.error").value("User 7 is not active"));
 
         verify(repository, never()).save(any());
+        verifyNoInteractions(outbox);
     }
 
     @Test void unknownProductIsRejected() throws Exception {
@@ -171,6 +193,7 @@ class PlaceOrderGrpcWebTest {
                 .andExpect(jsonPath("$.error").value("Product 101 does not exist"));
 
         verify(repository, never()).save(any());
+        verifyNoInteractions(outbox);
     }
 
     @Test void discontinuedProductIsRejected() throws Exception {
@@ -183,6 +206,7 @@ class PlaceOrderGrpcWebTest {
                 .andExpect(jsonPath("$.error").value("Product 101 is discontinued"));
 
         verify(repository, never()).save(any());
+        verifyNoInteractions(outbox);
     }
 
     @Test void productWithoutPriceIsRejected() throws Exception {
@@ -195,6 +219,7 @@ class PlaceOrderGrpcWebTest {
                 .andExpect(jsonPath("$.error").value("Product 101 has no price"));
 
         verify(repository, never()).save(any());
+        verifyNoInteractions(outbox);
     }
 
     @Test void oneBadProductRejectsTheWholeOrder() throws Exception {
@@ -209,6 +234,7 @@ class PlaceOrderGrpcWebTest {
                 .andExpect(jsonPath("$.reason").value("PRODUCT_DISCONTINUED"));
 
         verify(repository, never()).save(any());
+        verifyNoInteractions(outbox);
     }
 
     // dependencies too slow or down: 503, nothing saved
@@ -225,6 +251,7 @@ class PlaceOrderGrpcWebTest {
                 .andExpect(jsonPath("$.error").value("user-service did not answer in time"));
 
         verify(repository, never()).save(any());
+        verifyNoInteractions(outbox);
     }
 
     @Test
@@ -239,6 +266,7 @@ class PlaceOrderGrpcWebTest {
                 .andExpect(jsonPath("$.error").value("inventory-service did not answer in time"));
 
         verify(repository, never()).save(any());
+        verifyNoInteractions(outbox);
     }
 
     @Test void inventoryThatIsDownGives503() throws Exception {
@@ -251,5 +279,6 @@ class PlaceOrderGrpcWebTest {
                 .andExpect(jsonPath("$.error").value("inventory-service is unavailable (UNAVAILABLE)"));
 
         verify(repository, never()).save(any());
+        verifyNoInteractions(outbox);
     }
 }

@@ -1,0 +1,7 @@
+package com.fantastic.order.repository;
+
+import com.fantastic.order.entity.KnownUser;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface KnownUserRepository extends JpaRepository<KnownUser, Long> {
+}

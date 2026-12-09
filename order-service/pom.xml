@@ -47,6 +47,13 @@
 			<artifactId>grpc-stub</artifactId>
 		</dependency>
 
+		<!-- Kafka: OutboxRelay publishes order-events; listeners consume
+		     inventory-events and user-events. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-kafka</artifactId>
+		</dependency>
+
 		<!-- Writes metadata for order.grpc.* (OrderGrpcProperties) so IDEs know the property. -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -92,6 +99,12 @@
 		<dependency>
 			<groupId>org.testcontainers</groupId>
 			<artifactId>testcontainers-postgresql</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!-- A real Kafka broker for the integration tests. -->
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-kafka</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<!-- In-process gRPC servers and channels for the fake user and inventory services in tests. -->
@@ -203,12 +216,14 @@
                         <param>com.fantastic.order.controller.OrderController</param>
                         <param>com.fantastic.order.client.UserClient</param>
                         <param>com.fantastic.order.client.InventoryClient</param>
+                        <param>com.fantastic.order.messaging.*</param>
                     </targetClasses>
                     <targetTests>
                         <param>com.fantastic.order.OrderServiceTest</param>
                         <param>com.fantastic.order.OrderControllerTest</param>
                         <param>com.fantastic.order.client.UserClientTest</param>
                         <param>com.fantastic.order.client.InventoryClientTest</param>
+                        <param>com.fantastic.order.messaging.*Test</param>
                     </targetTests>
                     <excludedTestClasses>
                         <param>*IntegrationTest</param>

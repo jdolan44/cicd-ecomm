@@ -23,6 +23,9 @@ public record OrderDTO(
 
         Instant updatedAt,
 
+        /** Why inventory-service could not reserve the items; null unless REJECTED. */
+        String rejectionReason,
+
         List<OrderItemDTO> items) {
 
     public static OrderDTO from(Order order) {
@@ -33,6 +36,7 @@ public record OrderDTO(
                 order.getTotalCents(),
                 order.getCreatedAt(),
                 order.getUpdatedAt(),
+                order.getRejectionReason(),
                 order.getItems().stream().map(OrderItemDTO::from).toList());
     }
 }
