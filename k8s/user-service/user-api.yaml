@@ -14,6 +14,13 @@ spec:
     spec:
       imagePullSecrets:
         - name: gitlab-registry
+      volumes:
+        - name: kafka-user-tls
+          secret:
+            secretName: user-service
+        - name: kafka-cluster-ca
+          configMap:
+            name: kafka-cluster-ca
       containers:
         - name: user-api
           image: registry.gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/yaodong-bi/team-2-ecomm/user-api:5a312d9e
@@ -23,6 +30,13 @@ spec:
               containerPort: 8080
             - name: grpc
               containerPort: 9090
+          volumeMounts:
+            - name: kafka-user-tls
+              mountPath: /etc/kafka/tls
+              readOnly: true
+            - name: kafka-cluster-ca
+              mountPath: /etc/kafka/cluster-ca
+              readOnly: true
           env:
             - name: POSTGRES_DB
               valueFrom:
