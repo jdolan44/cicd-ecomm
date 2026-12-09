@@ -44,10 +44,13 @@ services:
       - inventory-db-data:/var/lib/postgresql/data
 
   user-service:
-    build: ./user-service
+    build:
+      context: .
+      dockerfile: user-service/Dockerfile
     container_name: user-service
     ports:
       - "8081:8080"
+      - "9091:9090"
     depends_on:
       user-db:
         condition: service_healthy
@@ -58,7 +61,10 @@ services:
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
 
   order-service:
-    build: ./order-service
+    build:
+      context: ./order-service
+      additional_contexts:
+        contracts-proto: ./contracts/proto
     container_name: order-service
     ports:
       - "8082:8080"
@@ -70,12 +76,18 @@ services:
       SPRING_DATASOURCE_USERNAME: ${ORDER_DB_USER}
       SPRING_DATASOURCE_PASSWORD: ${ORDER_DB_PASS}
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      USER_GRPC_TARGET: static://user-service:9090
+      INVENTORY_GRPC_TARGET: static://inventory-service:9090
 
   inventory-service:
-    build: ./inventory-service
+    build:
+      context: ./inventory-service
+      additional_contexts:
+        inventory-proto: ./contracts/proto
     container_name: inventory-service
     ports:
       - "8083:8080"
+      - "9090:9090"
     depends_on:
       inventory-db:
         condition: service_healthy

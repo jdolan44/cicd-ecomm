@@ -1,0 +1,65 @@
+# Manual smoke test through the cloud-provider-kind Ingress.
+# Needs the VS Code "REST Client" extension (humao.rest-client).
+#
+# Set @baseUrl to the Ingress address (see k8s/README.md, "Find the entry
+# point"). Send the requests from top to bottom. This registers a user,
+# verifies an accepted order and its readback, then deactivates the user and
+# verifies a subsequent order is rejected.
+
+@baseUrl = http://172.18.05
+
+### 1. Find a seeded product. Expected: 200
+# @name products
+GET {{baseUrl}}/api/v1/products
+Host: shop.local
+Accept: application/json
+
+### 2. Register a user. Expected: 201
+# @name registerUser
+POST {{baseUrl}}/api/v1/users
+Host: shop.local
+Content-Type: application/json
+
+{
+  "username": "smoke-{{$timestamp}}",
+  "email": "smoke-{{$timestamp}}@example.com",
+  "displayName": "Ingress Smoke Test"
+}
+
+### 3. Place an order for the active user. Expected: 201
+# @name acceptedOrder
+@productId = {{products.response.body.$[0].id}}
+@userId = {{registerUser.response.body.$.id}}
+POST {{baseUrl}}/api/v1/orders
+Host: shop.local
+Content-Type: application/json
+
+{
+  "userId": {{userId}},
+  "items": [
+    { "productId": {{productId}}, "quantity": 1 }
+  ]
+}
+
+### 4. Read the accepted order back. Expected: 200
+@orderId = {{acceptedOrder.response.body.$.id}}
+GET {{baseUrl}}/api/v1/orders/{{orderId}}
+Host: shop.local
+Accept: application/json
+
+### 5. Deactivate the user before testing rejection. Expected: 200
+PATCH {{baseUrl}}/api/v1/users/{{userId}}/deactivate
+Host: shop.local
+Accept: application/json
+
+### 6. Place another order as the deactivated user. Expected: 422
+POST {{baseUrl}}/api/v1/orders
+Host: shop.local
+Content-Type: application/json
+
+{
+  "userId": {{userId}},
+  "items": [
+    { "productId": {{productId}}, "quantity": 1 }
+  ]
+}

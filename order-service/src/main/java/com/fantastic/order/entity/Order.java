@@ -16,8 +16,9 @@ public class Order {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    /** The user-service ID (int64 in user.proto). */
     @Column(nullable = false)
-    private UUID userId;
+    private Long userId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -42,7 +43,7 @@ public class Order {
     }
 
     /** A new order always starts PENDING. */
-    public Order(UUID userId) {
+    public Order(long userId) {
         this.userId = userId;
         this.status = OrderStatus.PENDING;
         this.createdAt = Instant.now();
@@ -50,11 +51,9 @@ public class Order {
     }
 
     /**
-     * Adds a line and keeps the total in step.
-     *
      * @throws ArithmeticException if the total no longer fits in a long
      */
-    public void addItem(UUID productId, int quantity, long unitPriceCents) {
+    public void addItem(long productId, int quantity, long unitPriceCents) {
         long lineCents = Math.multiplyExact((long) quantity, unitPriceCents);
         long newTotal = Math.addExact(totalCents, lineCents);
         items.add(new OrderItem(this, items.size() + 1, productId, quantity, unitPriceCents));
@@ -65,7 +64,7 @@ public class Order {
         return id;
     }
 
-    public UUID getUserId() {
+    public Long getUserId() {
         return userId;
     }
 
