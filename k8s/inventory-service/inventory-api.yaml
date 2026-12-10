@@ -29,8 +29,8 @@ spec:
                 path: ca.p12
       containers:
         - name: inventory-api
-          image: registry.gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/yaodong-bi/team-2-ecomm/inventory-api:5a312d9e
-          imagePullPolicy: IfNotPresent
+          image: registry.gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/yaodong-bi/team-2-ecomm/inventory-api:latest
+          imagePullPolicy: Always
           volumeMounts:
             - name: kafka-user-certs
               mountPath: /certs/kafka/user
@@ -74,7 +74,7 @@ spec:
             - name: SPRING_KAFKA_SSL_KEYSTOREPASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: inventory-service-kafka-user
+                  name: inventory-service
                   key: user.password
             - name: SPRING_KAFKA_SSL_TRUSTSTORETYPE
               value: PKCS12

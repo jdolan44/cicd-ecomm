@@ -9,6 +9,9 @@ import com.fantastic.user.exception.UserValidationException;
 import com.fantastic.user.messaging.UserEventFactory;
 import com.fantastic.user.repository.OutboxEventRepository;
 import com.fantastic.user.repository.UserRepository;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,14 +23,31 @@ public class UserService
     private final UserRepository userRepository;
     private final OutboxEventRepository outboxEventRepository;
     private final UserEventFactory userEventFactory;
+    private final Counter registeredUsers;
+    private final Counter deactivatedUsers;
 
     public UserService(UserRepository userRepository,
                        OutboxEventRepository outboxEventRepository,
-                       UserEventFactory userEventFactory)
+                       UserEventFactory userEventFactory,
+                       MeterRegistry meterRegistry)
     {
         this.userRepository = userRepository;
         this.outboxEventRepository = outboxEventRepository;
         this.userEventFactory = userEventFactory;
+
+        this.registeredUsers = Counter.builder("users.registered")
+                .description("Users successfully registered")
+                .register(meterRegistry);
+
+        this.deactivatedUsers = Counter.builder("users.deactivated")
+                .description("Users deactivated from the active state")
+                .register(meterRegistry);
+
+        Gauge.builder("users.active",
+                        userRepository,
+                        repository -> repository.countByStatus(UserStatus.ACTIVE))
+                .description("Current number of active users")
+                .register(meterRegistry);
     }
 
     @Transactional
@@ -49,6 +69,7 @@ public class UserService
         User savedUser = userRepository.save(newUser);
         OutboxEvent userRegisteredOutboxEvent = userEventFactory.createUserRegisteredOutboxEvent(savedUser);
         outboxEventRepository.save(userRegisteredOutboxEvent);
+        registeredUsers.increment();
         return savedUser;
     }
 
@@ -76,6 +97,7 @@ public class UserService
         {
             OutboxEvent userDeactivatedOutboxEvent = userEventFactory.createUserDeactivatedOutboxEvent(savedUser);
             outboxEventRepository.save(userDeactivatedOutboxEvent);
+            deactivatedUsers.increment();
         }
 
         return savedUser;

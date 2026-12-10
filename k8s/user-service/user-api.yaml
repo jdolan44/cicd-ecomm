@@ -23,8 +23,8 @@ spec:
             name: kafka-cluster-ca
       containers:
         - name: user-api
-          image: registry.gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/yaodong-bi/team-2-ecomm/user-api:5a312d9e
-          imagePullPolicy: IfNotPresent
+          image: registry.gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/yaodong-bi/team-2-ecomm/user-api:latest
+          imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 8080
@@ -58,11 +58,13 @@ spec:
             - name: SPRING_JPA_HIBERNATE_DDL_AUTO
               value: update
           readinessProbe:
-            tcpSocket:
+            httpGet:
+              path: /actuator/health/readiness
               port: http
             periodSeconds: 5
           livenessProbe:
-            tcpSocket:
+            httpGet:
+              path: /actuator/health/liveness
               port: http
             initialDelaySeconds: 60
             periodSeconds: 20
@@ -71,6 +73,8 @@ apiVersion: v1
 kind: Service
 metadata:
   name: user-api
+  labels:
+    app: user-api
 spec:
   selector:
     app: user-api
