@@ -16,8 +16,8 @@ spec:
         - name: gitlab-registry
       containers:
         - name: order-api
-          image: registry.gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/yaodong-bi/team-2-ecomm/order-api:5a312d9e
-          imagePullPolicy: IfNotPresent
+          image: registry.gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/yaodong-bi/team-2-ecomm/order-api:latest
+          imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 8080
