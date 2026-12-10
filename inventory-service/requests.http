@@ -1,0 +1,53 @@
+# Run with the VS Code REST Client extension (humao.rest-client).
+# Set baseUrl to your Kind Ingress address. For a direct connection, run
+# kubectl port-forward svc/inventory-api 8083:8080
+# and set baseUrl to http://localhost:8083.
+@baseUrl = http://172.18.0.5
+@ingressHost = shop.local
+@productId = {{createProduct.response.body.$.id}}
+
+### Create a product for the Grafana dashboard
+# Expected: 201 Created. Each send uses a fresh name and creates one product.
+# @name createProduct
+POST {{baseUrl}}/api/v1/products
+Host: {{ingressHost}}
+Content-Type: application/json
+
+{
+  "name": "Grafana test {{$guid}}",
+  "category": "HOME",
+  "description": "Test product for the inventory creation metric",
+  "unitPrice": 9.99,
+  "stockQuantity": 10
+}
+
+### Get the product created above
+# Run after Create a product. Expected: 200 OK.
+GET {{baseUrl}}/api/v1/products/{{productId}}
+Host: {{ingressHost}}
+Accept: application/json
+
+### Reject a product with a zero price
+# Expected: 400 Bad Request.
+POST {{baseUrl}}/api/v1/products
+Host: {{ingressHost}}
+Content-Type: application/json
+
+{
+  "name": "Invalid price test",
+  "category": "HOME",
+  "unitPrice": 0,
+  "stockQuantity": 10
+}
+
+### Reject an unsupported category
+# Expected: 400 Bad Request.
+GET {{baseUrl}}/api/v1/products/category/INVALID
+Host: {{ingressHost}}
+Accept: application/json
+
+### Look up a missing product
+# Expected: 404 Not Found.
+GET {{baseUrl}}/api/v1/products/9223372036854775807
+Host: {{ingressHost}}
+Accept: application/json
