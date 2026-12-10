@@ -9,6 +9,8 @@ import com.fantastic.inventory.exception.ProductValidationException;
 import com.fantastic.inventory.repository.InventoryEventRepository;
 import com.fantastic.inventory.repository.InventoryReservationRepository;
 import com.fantastic.inventory.repository.ProductRepository;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,14 +34,18 @@ public class ProductService {
     private final InventoryEventRepository eventRepository;
 
     private final InventoryReservationRepository reservationRepository;
+    private final Counter productsCreated;
 
     public ProductService(ProductRepository repository, InventoryEventFactory eventFactory,
                           InventoryEventRepository eventRepository,
-                          InventoryReservationRepository reservationRepository) {
+                          InventoryReservationRepository reservationRepository, MeterRegistry meterRegistry) {
         this.repository = repository;
         this.eventFactory = eventFactory;
         this.eventRepository = eventRepository;
         this.reservationRepository = reservationRepository;
+        this.productsCreated = Counter.builder("inventory.products.created")
+                .description("Products added to the inventory catalog")
+                .register(meterRegistry);
     }
 
     @Transactional
@@ -153,7 +159,9 @@ public class ProductService {
             product.setDiscontinued(false);
         }
 
-        return repository.save(product);
+        Product savedProduct = repository.save(product);
+        productsCreated.increment();
+        return savedProduct;
     }
 
     // --------------------

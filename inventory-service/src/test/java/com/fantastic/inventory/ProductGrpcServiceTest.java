@@ -1,5 +1,7 @@
 package com.fantastic.inventory;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.fantastic.inventory.entity.Product;
 import com.fantastic.inventory.events.InventoryEventFactory;
 import com.fantastic.inventory.grpc.GetProductRequest;
@@ -41,7 +43,7 @@ class ProductGrpcServiceTest {
     void startServer() throws IOException {
         var productService = new ProductService(
                 repository, mock(InventoryEventFactory.class), mock(InventoryEventRepository.class),
-                mock(InventoryReservationRepository.class));
+                mock(InventoryReservationRepository.class), new SimpleMeterRegistry());
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name)
                 .directExecutor()

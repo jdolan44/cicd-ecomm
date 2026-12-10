@@ -43,6 +43,22 @@ spec:
               containerPort: 8080
             - name: grpc
               containerPort: 9090
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 10
           env:
             - name: POSTGRES_DB
               valueFrom:
