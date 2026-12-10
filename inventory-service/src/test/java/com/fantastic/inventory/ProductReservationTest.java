@@ -1,5 +1,7 @@
 package com.fantastic.inventory;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.fantastic.inventory.entity.InventoryEvent;
 import com.fantastic.inventory.entity.InventoryReservation;
 import com.fantastic.inventory.entity.Product;
@@ -29,7 +31,8 @@ class ProductReservationTest {
     private final InventoryReservationRepository reservations = mock(InventoryReservationRepository.class);
     private final ObjectMapper json = new ObjectMapper();
     private final ProductService service =
-            new ProductService(products, new InventoryEventFactory(json, "inventory-events"), events, reservations);
+            new ProductService(products, new InventoryEventFactory(json, "inventory-events"), events, reservations,
+                    new SimpleMeterRegistry());
     private final UUID orderId = UUID.randomUUID();
 
     @Test
