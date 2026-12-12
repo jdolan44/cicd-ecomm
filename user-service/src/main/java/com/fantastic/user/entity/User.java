@@ -10,17 +10,25 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 import java.time.Instant;
 
 @Entity
-@Table(name = "users")
+@Table(name = "users", uniqueConstraints = @UniqueConstraint(
+        name = "uk_users_identity", columnNames = {"identity_issuer", "identity_subject"}))
 public class User
 {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "identity_issuer", nullable = false, updatable = false)
+    private String identityIssuer;
+
+    @Column(name = "identity_subject", nullable = false, updatable = false)
+    private String identitySubject;
 
     @Column(nullable = false, unique = true, length = 50)
     private String username;
@@ -47,11 +55,13 @@ public class User
     {
     }
 
-    public User(String username, String email, String displayName)
+    public User(String username, String email, String displayName, String identityIssuer, String identitySubject)
     {
         this.username = username;
         this.email = email;
         this.displayName = displayName;
+        this.identityIssuer = identityIssuer;
+        this.identitySubject = identitySubject;
     }
 
     @PrePersist

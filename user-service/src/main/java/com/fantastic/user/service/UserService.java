@@ -51,9 +51,18 @@ public class UserService
     }
 
     @Transactional
-    public User registerUser(String username, String email, String displayName)
+    public User registerUser(String username,
+                             String email,
+                             String displayName,
+                             String identityIssuer,
+                             String identitySubject)
     {
         validateUser(username, email, displayName);
+
+        if (userRepository.existsByIdentityIssuerAndIdentitySubject(identityIssuer, identitySubject))
+        {
+            throw new UserAlreadyExistsException("This identity already has a user profile");
+        }
 
         if (userRepository.existsByUsername(username))
         {
@@ -65,12 +74,19 @@ public class UserService
             throw new UserAlreadyExistsException("Email is already in use");
         }
 
-        User newUser = new User(username, email, displayName);
+        User newUser = new User(username, email, displayName, identityIssuer, identitySubject);
         User savedUser = userRepository.save(newUser);
         OutboxEvent userRegisteredOutboxEvent = userEventFactory.createUserRegisteredOutboxEvent(savedUser);
         outboxEventRepository.save(userRegisteredOutboxEvent);
         registeredUsers.increment();
         return savedUser;
+    }
+
+    @Transactional(readOnly = true)
+    public User getUserByIdentity(String issuer, String subject)
+    {
+        return userRepository.findByIdentityIssuerAndIdentitySubject(issuer, subject)
+            .orElseThrow(UserNotFoundException::new);
     }
 
     public User getUserById(Long id)
