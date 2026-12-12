@@ -1,6 +1,6 @@
 # Single public HTTP entry point for the shop.
 #
-# One Ingress routes each REST prefix to its service's http port (8080). It is
+# One Ingress routes the shop APIs and Keycloak sign-in to their Services. It is
 # served by cloud-provider-kind's built-in Ingress controller; in port-mapping
 # mode the gateway is reached on one localhost port (see k8s/README.md).
 #
@@ -37,5 +37,22 @@ spec:
             backend:
               service:
                 name: order-api
+                port:
+                  number: 8080
+    - host: auth.shop.local
+      http:
+        paths:
+          - path: /realms
+            pathType: Prefix
+            backend:
+              service:
+                name: keycloak
+                port:
+                  number: 8080
+          - path: /resources
+            pathType: Prefix
+            backend:
+              service:
+                name: keycloak
                 port:
                   number: 8080
