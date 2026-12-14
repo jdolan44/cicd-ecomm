@@ -5,18 +5,24 @@ import com.fantastic.inventory.entity.Product;
 import com.fantastic.inventory.repository.ProductRepository;
 import com.fantastic.inventory.transfer.ProductRequest;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
 @AutoConfigureTestRestTemplate
 class ProductControllerIntegrationTest extends PostgresIntegrationTestBase {
@@ -26,6 +32,13 @@ class ProductControllerIntegrationTest extends PostgresIntegrationTestBase {
     private ProductRepository repository;
 
     private Long productId;
+
+    @BeforeEach
+    void authenticateAdmin() {
+        when(jwtDecoder.decode("admin-token")).thenReturn(Jwt.withTokenValue("admin-token")
+                .header("alg", "RS256").subject("test-admin")
+                .claim("realm_access", Map.of("roles", List.of("admin"))).build());
+    }
 
     @AfterEach
     void cleanUp() {
@@ -89,7 +102,7 @@ class ProductControllerIntegrationTest extends PostgresIntegrationTestBase {
         ProductRequest request = request(discontinued, price, stock, name);
 
         ResponseEntity<Product> response = rest.exchange("/api/v1/products/{id}", HttpMethod.PUT,
-                new HttpEntity<>(request), Product.class, original.getId());
+                adminRequest(request), Product.class, original.getId());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertProduct(response.getBody(), original.getId(), request.toProduct());
@@ -124,7 +137,13 @@ class ProductControllerIntegrationTest extends PostgresIntegrationTestBase {
 
     private ResponseEntity<JsonNode> update(Long id, ProductRequest request) {
         return rest.exchange("/api/v1/products/{id}", HttpMethod.PUT,
-                new HttpEntity<>(request), JsonNode.class, id);
+                adminRequest(request), JsonNode.class, id);
+    }
+
+    private static HttpEntity<ProductRequest> adminRequest(ProductRequest request) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth("admin-token");
+        return new HttpEntity<>(request, headers);
     }
 
     private Product saveProduct(boolean discontinued) {
