@@ -20,20 +20,20 @@ import java.util.Map;
 /**
  * Every /api/v1/orders request needs a Keycloak access token from the issuer
  * in spring.security.oauth2.resourceserver.jwt.issuer-uri, with the realm role
- * {@value #CUSTOMER_ROLE}. Health and Prometheus stay open for probes and
+ * {@value #USER_ROLE}. Health and Prometheus stay open for probes and
  * scraping; anything else is refused.
  */
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
 
-    public static final String CUSTOMER_ROLE = "customer";
+    public static final String USER_ROLE = "user";
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers("/actuator/health/**", "/actuator/prometheus", "/error").permitAll()
-                        .requestMatchers("/api/v1/orders", "/api/v1/orders/**").hasRole(CUSTOMER_ROLE)
+                        .requestMatchers("/api/v1/orders", "/api/v1/orders/**").hasRole(USER_ROLE)
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(keycloakRealmRoles())))

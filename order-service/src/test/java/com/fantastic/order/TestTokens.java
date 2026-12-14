@@ -23,9 +23,9 @@ public final class TestTokens {
     private TestTokens() {
     }
 
-    /** A token for the subject with the customer role. */
+    /** A token for the subject with the user role. */
     public static JwtRequestPostProcessor customer(String subject) {
-        return withRoles(subject, SecurityConfig.CUSTOMER_ROLE);
+        return withRoles(subject, SecurityConfig.USER_ROLE);
     }
 
     public static JwtRequestPostProcessor withRoles(String subject, String... roles) {
