@@ -1,4 +1,4 @@
-# Single public HTTP entry point for the shop.
+# Single public HTTPS entry point for the shop.
 #
 # One Ingress routes the shop APIs and Keycloak sign-in to their Services. It is
 # served by cloud-provider-kind's built-in Ingress controller; in port-mapping
@@ -14,8 +14,13 @@ metadata:
   name: ecommerce
 spec:
   ingressClassName: cloud-provider-kind
+  tls:
+    - hosts:
+        - shop.local
+        - auth.shop.local
+      secretName: ecommerce-tls
   rules:
-    - host: shop.local 
+    - host: shop.local
       http:
         paths:
           - path: /api/v1/users
