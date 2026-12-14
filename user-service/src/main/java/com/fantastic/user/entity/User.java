@@ -95,6 +95,16 @@ public class User
         return id;
     }
 
+    public String getIdentityIssuer()
+    {
+        return identityIssuer;
+    }
+
+    public String getIdentitySubject()
+    {
+        return identitySubject;
+    }
+
     public String getUsername()
     {
         return username;

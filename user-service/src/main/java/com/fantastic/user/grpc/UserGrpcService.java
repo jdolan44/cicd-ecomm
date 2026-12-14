@@ -4,6 +4,7 @@ import com.fantastic.user.exception.UserNotFoundException;
 import com.fantastic.user.entity.User;
 import com.fantastic.user.entity.UserStatus;
 import com.fantastic.user.service.UserService;
+import com.fantastic.user.grpc.v1.GetUserByIdentityRequest;
 import com.fantastic.user.grpc.v1.GetUserRequest;
 import com.fantastic.user.grpc.v1.UserResponse;
 import com.fantastic.user.grpc.v1.UserServiceGrpc;
@@ -14,6 +15,7 @@ import io.grpc.stub.StreamObserver;
 import org.springframework.grpc.server.service.GrpcService;
 
 import java.time.Instant;
+import java.util.function.Supplier;
 
 @GrpcService
 public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase
@@ -38,9 +40,30 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase
             return;
         }
 
+        respondWithUser(() -> userService.getUserById(userId), responseObserver);
+    }
+
+    @Override
+    public void getUserByIdentity(GetUserByIdentityRequest request,
+                                  StreamObserver<UserResponse> responseObserver)
+    {
+        if (request.getIssuer().isBlank() || request.getSubject().isBlank())
+        {
+            responseObserver.onError(Status.INVALID_ARGUMENT
+                    .withDescription("Issuer and subject are required")
+                    .asRuntimeException());
+            return;
+        }
+
+        respondWithUser(() -> userService.getUserByIdentity(request.getIssuer(), request.getSubject()),
+                        responseObserver);
+    }
+
+    private void respondWithUser(Supplier<User> lookup, StreamObserver<UserResponse> responseObserver)
+    {
         try
         {
-            User user = userService.getUserById(userId);
+            User user = lookup.get();
             UserResponse.Builder response = UserResponse.newBuilder()
                     .setId(user.getId())
                     .setUsername(user.getUsername())

@@ -9,6 +9,12 @@ import "google/protobuf/timestamp.proto";
 
 service UserService {
   rpc GetUser(GetUserRequest) returns (UserResponse);
+  rpc GetUserByIdentity(GetUserByIdentityRequest) returns (UserResponse);
+}
+
+message GetUserByIdentityRequest {
+  string issuer = 1;
+  string subject = 2;
 }
 
 message GetUserRequest {
