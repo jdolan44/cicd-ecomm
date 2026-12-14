@@ -11,14 +11,16 @@ import java.util.UUID;
 
 public interface OrderRepository extends JpaRepository<Order, UUID> {
 
-    // The entity graphs load the items in the same query as the orders.
+    // The entity graphs load the items in the same query as the orders. The
+    // user ID is part of every customer-facing query, so another customer's
+    // order is simply not found.
 
     @EntityGraph(attributePaths = "items")
-    Optional<Order> findWithItemsById(UUID id);
+    Optional<Order> findWithItemsByIdAndUserId(UUID id, long userId);
 
     @EntityGraph(attributePaths = "items")
-    List<Order> findAllByOrderByCreatedAtAsc();
+    List<Order> findByUserIdOrderByCreatedAtAsc(long userId);
 
     @EntityGraph(attributePaths = "items")
-    List<Order> findByStatusOrderByCreatedAtAsc(OrderStatus status);
+    List<Order> findByUserIdAndStatusOrderByCreatedAtAsc(long userId, OrderStatus status);
 }

@@ -1,8 +1,8 @@
 package com.fantastic.order.messaging;
 
 import com.fantastic.order.config.OrderKafkaProperties;
-import com.fantastic.order.entity.OutboxEvent;
-import com.fantastic.order.repository.OutboxEventRepository;
+import com.fantastic.order.entity.OrderEvent;
+import com.fantastic.order.repository.OrderEventRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,13 +25,13 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
-class OutboxRelayTest {
+class OrderEventRelayTest {
 
     static final int BATCH = 3;
 
-    @Mock OutboxEventRepository outbox;
+    @Mock OrderEventRepository outbox;
     @Mock KafkaOperations<String, String> kafka;
-    OutboxRelay relay;
+    OrderEventRelay relay;
     int transactions;
 
     @BeforeEach
@@ -43,7 +43,7 @@ class OutboxRelayTest {
                 return action.doInTransaction(null);
             }
         };
-        relay = new OutboxRelay(outbox, kafka, counting, new OrderKafkaProperties(
+        relay = new OrderEventRelay(outbox, new EventProducer(kafka), counting, new OrderKafkaProperties(
                 new OrderKafkaProperties.Topics("order-events", "inventory-events", "user-events"),
                 new OrderKafkaProperties.Relay(true, Duration.ofMillis(500), BATCH, Duration.ofMillis(200))));
     }
@@ -53,8 +53,8 @@ class OutboxRelayTest {
         Thread.interrupted();
     }
 
-    private static OutboxEvent event(String key, String type) {
-        return new OutboxEvent("order-events", key, "{\"eventType\":\"" + type + "\"}");
+    private static OrderEvent event(String key, String type) {
+        return new OrderEvent("order-events", key, "{\"eventType\":\"" + type + "\"}");
     }
 
     private static CompletableFuture<SendResult<String, String>> acknowledged() {
@@ -65,13 +65,13 @@ class OutboxRelayTest {
         return CompletableFuture.failedFuture(new IllegalStateException("broker down"));
     }
 
-    private void sendsTo(OutboxEvent event, CompletableFuture<SendResult<String, String>> result) {
+    private void sendsTo(OrderEvent event, CompletableFuture<SendResult<String, String>> result) {
         when(kafka.send(event.getTopic(), event.getMessageKey(), event.getPayload())).thenReturn(result);
     }
 
     @Test void publishesEachEventWithItsTopicKeyAndPayloadThenMarksItPublished() {
-        OutboxEvent placed = event("order-1", "OrderPlaced");
-        OutboxEvent cancelled = event("order-1", "OrderCancelled");
+        OrderEvent placed = event("order-1", "OrderPlaced");
+        OrderEvent cancelled = event("order-1", "OrderCancelled");
         when(outbox.lockUnpublished(BATCH)).thenReturn(List.of(placed, cancelled));
         sendsTo(placed, acknowledged());
         sendsTo(cancelled, acknowledged());
@@ -95,9 +95,9 @@ class OutboxRelayTest {
     }
 
     @Test void aFailedSendStopsTheBatchSoLaterEventsKeepTheirOrder() {
-        OutboxEvent first = event("order-1", "OrderPlaced");
-        OutboxEvent second = event("order-2", "OrderPlaced");
-        OutboxEvent third = event("order-1", "OrderCancelled");
+        OrderEvent first = event("order-1", "OrderPlaced");
+        OrderEvent second = event("order-2", "OrderPlaced");
+        OrderEvent third = event("order-1", "OrderCancelled");
         when(outbox.lockUnpublished(BATCH)).thenReturn(List.of(first, second, third));
         sendsTo(first, acknowledged());
         sendsTo(second, failed());
@@ -111,7 +111,7 @@ class OutboxRelayTest {
     }
 
     @Test void anUnacknowledgedSendIsNotMarkedPublished() {
-        OutboxEvent event = event("order-1", "OrderPlaced");
+        OrderEvent event = event("order-1", "OrderPlaced");
         when(outbox.lockUnpublished(BATCH)).thenReturn(List.of(event));
         sendsTo(event, new CompletableFuture<>());   // never completes: times out after 200ms
 
@@ -121,7 +121,7 @@ class OutboxRelayTest {
     }
 
     @Test void aSendThatThrowsIsNotMarkedPublished() {
-        OutboxEvent event = event("order-1", "OrderPlaced");
+        OrderEvent event = event("order-1", "OrderPlaced");
         when(outbox.lockUnpublished(BATCH)).thenReturn(List.of(event));
         when(kafka.send(anyString(), anyString(), anyString())).thenThrow(new IllegalStateException("no metadata"));
 
@@ -131,7 +131,7 @@ class OutboxRelayTest {
     }
 
     @Test void anInterruptStopsTheBatchAndKeepsTheInterruptFlag() {
-        OutboxEvent event = event("order-1", "OrderPlaced");
+        OrderEvent event = event("order-1", "OrderPlaced");
         when(outbox.lockUnpublished(BATCH)).thenReturn(List.of(event));
         sendsTo(event, new CompletableFuture<>());
         Thread.currentThread().interrupt();
@@ -142,30 +142,30 @@ class OutboxRelayTest {
         assertTrue(Thread.currentThread().isInterrupted());
     }
 
-    @Test void relayKeepsPollingWhileBatchesAreFull() {
-        List<OutboxEvent> full = List.of(event("a", "OrderPlaced"), event("b", "OrderPlaced"), event("c", "OrderPlaced"));
-        List<OutboxEvent> rest = List.of(event("d", "OrderPlaced"));
+    @Test void publishPendingEventsKeepsPollingWhileBatchesAreFull() {
+        List<OrderEvent> full = List.of(event("a", "OrderPlaced"), event("b", "OrderPlaced"), event("c", "OrderPlaced"));
+        List<OrderEvent> rest = List.of(event("d", "OrderPlaced"));
         when(outbox.lockUnpublished(BATCH)).thenReturn(full, rest);
         when(kafka.send(anyString(), anyString(), anyString())).thenAnswer(call -> acknowledged());
 
-        relay.relay();
+        relay.publishPendingEvents();
 
         verify(outbox, times(2)).lockUnpublished(BATCH);
         verify(kafka, times(4)).send(anyString(), anyString(), anyString());
         assertEquals(2, transactions);
     }
 
-    @Test void relayStopsAfterAPartialBatch() {
+    @Test void publishPendingEventsStopsAfterAPartialBatch() {
         when(outbox.lockUnpublished(anyInt())).thenReturn(List.of(event("a", "OrderPlaced")));
         when(kafka.send(anyString(), anyString(), anyString())).thenAnswer(call -> acknowledged());
 
-        relay.relay();
+        relay.publishPendingEvents();
 
         verify(outbox, times(1)).lockUnpublished(BATCH);
     }
 
     @Test void aTransactionThatReturnsNothingCountsAsNothingPublished() {
-        OutboxRelay withNullResult = new OutboxRelay(outbox, kafka, new TransactionOperations() {
+        OrderEventRelay withNullResult = new OrderEventRelay(outbox, new EventProducer(kafka), new TransactionOperations() {
             @Override
             public <T> T execute(TransactionCallback<T> action) {
                 return null;

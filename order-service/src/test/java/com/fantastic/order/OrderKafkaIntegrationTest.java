@@ -4,13 +4,12 @@ import com.fantastic.order.entity.KnownUser;
 import com.fantastic.order.entity.KnownUserStatus;
 import com.fantastic.order.entity.Order;
 import com.fantastic.order.entity.OrderStatus;
-import com.fantastic.order.entity.OutboxEvent;
+import com.fantastic.order.entity.OrderEvent;
 import com.fantastic.order.grpc.FakeGrpcServer;
 import com.fantastic.order.repository.KnownUserRepository;
 import com.fantastic.order.repository.OrderRepository;
-import com.fantastic.order.repository.OutboxEventRepository;
+import com.fantastic.order.repository.OrderEventRepository;
 import com.fantastic.order.repository.ProcessedEventRepository;
-import com.fantastic.user.grpc.v1.UserStatusValue;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -77,7 +76,7 @@ class OrderKafkaIntegrationTest extends PostgresIntegrationTestBase {
     @Autowired private MockMvc mvc;
     @Autowired private JsonMapper json;
     @Autowired private OrderRepository orders;
-    @Autowired private OutboxEventRepository outbox;
+    @Autowired private OrderEventRepository outbox;
     @Autowired private ProcessedEventRepository processed;
     @Autowired private KnownUserRepository knownUsers;
 
@@ -86,9 +85,9 @@ class OrderKafkaIntegrationTest extends PostgresIntegrationTestBase {
 
     @BeforeEach
     void setUp() {
+        knownUsers.save(new KnownUser(USER, TestTokens.ISSUER, TestTokens.ALICE, KnownUserStatus.ACTIVE));
         GRPC.users.reset();
         GRPC.products.reset();
-        GRPC.users.withUser(USER, UserStatusValue.USER_STATUS_ACTIVE);
         GRPC.products.withProduct(PRODUCT, 1500, false);
 
         // A fresh group reads order-events from the start; each test looks only at its own order's key.
@@ -115,10 +114,10 @@ class OrderKafkaIntegrationTest extends PostgresIntegrationTestBase {
 
     private UUID placeOrder() throws Exception {
         String body = mvc.perform(post("/api/v1/orders")
+                        .with(TestTokens.customer(TestTokens.ALICE))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"userId": %d, "items": [{"productId": %d, "quantity": 2}]}"""
-                                .formatted(USER, PRODUCT)))
+                                {"items": [{"productId": %d, "quantity": 2}]}""".formatted(PRODUCT)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andReturn().getResponse().getContentAsString();
@@ -185,7 +184,7 @@ class OrderKafkaIntegrationTest extends PostgresIntegrationTestBase {
         });
     }
 
-    private List<OutboxEvent> outboxRowsFor(UUID orderId, String eventType) {
+    private List<OrderEvent> outboxRowsFor(UUID orderId, String eventType) {
         return outbox.findAll().stream()
                 .filter(event -> event.getMessageKey().equals(orderId.toString()))
                 .filter(event -> eventType.equals(json.readTree(event.getPayload()).get("eventType").asString()))
@@ -209,7 +208,7 @@ class OrderKafkaIntegrationTest extends PostgresIntegrationTestBase {
         assertThat(payload.get("totalCents").asLong()).isEqualTo(3000);
         assertThat(payload.get("items").get(0).get("unitPriceCents").asLong()).isEqualTo(1500);
 
-        List<OutboxEvent> rows = outboxRowsFor(orderId, "OrderPlaced");
+        List<OrderEvent> rows = outboxRowsFor(orderId, "OrderPlaced");
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0).getEventId().toString()).isEqualTo(event.get("eventId").asString());
         await("the outbox row to be marked published", () ->
@@ -252,11 +251,11 @@ class OrderKafkaIntegrationTest extends PostgresIntegrationTestBase {
         send("inventory-events", orderId, inventoryReserved(UUID.randomUUID(), orderId));
         awaitStatus(orderId, OrderStatus.CONFIRMED);
 
-        mvc.perform(post("/api/v1/orders/" + orderId + "/cancel"))
+        mvc.perform(post("/api/v1/orders/" + orderId + "/cancel").with(TestTokens.customer(TestTokens.ALICE)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
         // Retrying the cancellation is harmless: no second event.
-        mvc.perform(post("/api/v1/orders/" + orderId + "/cancel"))
+        mvc.perform(post("/api/v1/orders/" + orderId + "/cancel").with(TestTokens.customer(TestTokens.ALICE)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
 
@@ -278,7 +277,7 @@ class OrderKafkaIntegrationTest extends PostgresIntegrationTestBase {
     void aPendingOrderCannotBeCancelled() throws Exception {
         UUID orderId = placeOrder();
 
-        mvc.perform(post("/api/v1/orders/" + orderId + "/cancel"))
+        mvc.perform(post("/api/v1/orders/" + orderId + "/cancel").with(TestTokens.customer(TestTokens.ALICE)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value("PENDING"));
 
@@ -289,12 +288,17 @@ class OrderKafkaIntegrationTest extends PostgresIntegrationTestBase {
     @Test
     void userEventsKeepKnownUsersUpToDate() throws Exception {
         long userId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        String subject = UUID.randomUUID().toString();
+        String registration = """
+                {"userId": %d, "issuer": "%s", "subject": "%s", "status": "ACTIVE"}"""
+                .formatted(userId, TestTokens.ISSUER, subject);
         UUID registered = UUID.randomUUID();
 
-        send("user-events", userId, envelope(registered, "UserRegistered", """
-                {"userId": %d, "status": "ACTIVE"}""".formatted(userId)));
+        send("user-events", userId, envelope(registered, "UserRegistered", registration));
         awaitHandled(registered);
         assertThat(knownUsers.findById(userId)).map(KnownUser::getStatus).contains(KnownUserStatus.ACTIVE);
+        assertThat(knownUsers.findByIssuerAndSubject(TestTokens.ISSUER, subject))
+                .map(KnownUser::getUserId).contains(userId);
 
         UUID deactivated = UUID.randomUUID();
         send("user-events", userId, envelope(deactivated, "UserDeactivated", """
@@ -303,12 +307,48 @@ class OrderKafkaIntegrationTest extends PostgresIntegrationTestBase {
         assertThat(knownUsers.findById(userId)).map(KnownUser::getStatus).contains(KnownUserStatus.DEACTIVATED);
 
         // The registration delivered again must not reactivate the user.
-        send("user-events", userId, envelope(registered, "UserRegistered", """
-                {"userId": %d, "status": "ACTIVE"}""".formatted(userId)));
+        send("user-events", userId, envelope(registered, "UserRegistered", registration));
         UUID sentinel = UUID.randomUUID();
         send("user-events", userId, envelope(sentinel, "UserDeactivated", """
                 {"userId": %d}""".formatted(userId)));
         awaitHandled(sentinel);
         assertThat(knownUsers.findById(userId)).map(KnownUser::getStatus).contains(KnownUserStatus.DEACTIVATED);
+    }
+
+    @Test
+    void onlyUsersKnownFromUserEventsMayOrder() throws Exception {
+        long userId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        String subject = UUID.randomUUID().toString();
+        String order = """
+                {"items": [{"productId": %d, "quantity": 1}]}""".formatted(PRODUCT);
+
+        // Not registered yet, here or in (the fake) user-service: unknown, even though nothing is wrong with the order.
+        mvc.perform(post("/api/v1/orders").with(TestTokens.customer(subject))
+                        .contentType(MediaType.APPLICATION_JSON).content(order))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.reason").value("USER_NOT_FOUND"));
+
+        UUID registered = UUID.randomUUID();
+        send("user-events", userId, envelope(registered, "UserRegistered", """
+                {"userId": %d, "issuer": "%s", "subject": "%s", "status": "ACTIVE"}"""
+                .formatted(userId, TestTokens.ISSUER, subject)));
+        awaitHandled(registered);
+        mvc.perform(post("/api/v1/orders").with(TestTokens.customer(subject))
+                        .contentType(MediaType.APPLICATION_JSON).content(order))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.userId").value(userId));
+
+        UUID deactivated = UUID.randomUUID();
+        send("user-events", userId, envelope(deactivated, "UserDeactivated", """
+                {"userId": %d}""".formatted(userId)));
+        awaitHandled(deactivated);
+        mvc.perform(post("/api/v1/orders").with(TestTokens.customer(subject))
+                        .contentType(MediaType.APPLICATION_JSON).content(order))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.reason").value("USER_DEACTIVATED"));
+
+        // Only the order placed before UserRegistered had to ask user-service.
+        assertThat(GRPC.users.requestedIds()).isEmpty();
+        assertThat(GRPC.users.requestedSubjects()).containsExactly(subject);
     }
 }

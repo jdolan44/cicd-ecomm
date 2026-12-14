@@ -36,6 +36,11 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-webmvc</artifactId>
 		</dependency>
+		<!-- Every /api/v1/orders request carries a Keycloak access token (see SecurityConfig). -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+		</dependency>
 		<!-- gRPC clients for user-service and inventory-service. Stubs are
 		     generated from ../contracts/proto (see protobuf-maven-plugin). -->
 		<dependency>
@@ -51,8 +56,8 @@
 			<artifactId>grpc-stub</artifactId>
 		</dependency>
 
-		<!-- Kafka: OutboxRelay publishes order-events; listeners consume
-		     inventory-events and user-events. -->
+		<!-- Kafka: OrderEventRelay publishes order-events; OrderInventoryConsumer
+		     and OrderUserConsumer consume inventory-events and user-events. -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-kafka</artifactId>
@@ -88,6 +93,12 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-webmvc-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!-- MockMvc's jwt() request post-processor: tokens without a Keycloak. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-oauth2-resource-server-test</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
@@ -217,6 +228,7 @@
                 <configuration>
                     <targetClasses>
                         <param>com.fantastic.order.service.OrderService</param>
+                        <param>com.fantastic.order.service.KnownUserService</param>
                         <param>com.fantastic.order.controller.OrderController</param>
                         <param>com.fantastic.order.client.UserClient</param>
                         <param>com.fantastic.order.client.InventoryClient</param>
@@ -224,6 +236,7 @@
                     </targetClasses>
                     <targetTests>
                         <param>com.fantastic.order.OrderServiceTest</param>
+                        <param>com.fantastic.order.KnownUserServiceTest</param>
                         <param>com.fantastic.order.OrderControllerTest</param>
                         <param>com.fantastic.order.client.UserClientTest</param>
                         <param>com.fantastic.order.client.InventoryClientTest</param>

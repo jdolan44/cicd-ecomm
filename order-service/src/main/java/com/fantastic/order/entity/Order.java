@@ -9,14 +9,14 @@ import java.util.List;
 import java.util.UUID;
 
 @Entity
-@Table(name = "orders")
+@Table(name = "orders", indexes = @Index(name = "ix_orders_user_created", columnList = "user_id, created_at"))
 public class Order {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    /** The user-service ID (int64 in user.proto). */
+    /** The user-service ID (int64 in user.proto) of the customer who placed it: its owner. */
     @Column(nullable = false)
     private Long userId;
 

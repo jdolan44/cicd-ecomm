@@ -16,5 +16,5 @@ import org.springframework.grpc.client.ImportGrpcClients;
 @Configuration(proxyBeanMethods = false)
 @ImportGrpcClients(target = "users", types = UserServiceGrpc.UserServiceBlockingStub.class)
 @ImportGrpcClients(target = "inventory", types = ProductServiceGrpc.ProductServiceBlockingStub.class)
-public class GrpcClientConfig {
+public class OrderGrpcConfiguration {
 }

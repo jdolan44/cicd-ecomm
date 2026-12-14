@@ -30,9 +30,16 @@ final class Events {
                 {"orderId": "%s", "reservationId": "%s"}""".formatted(orderId, UUID.randomUUID()));
     }
 
+    static final String ISSUER = "http://localhost:8180/realms/ecommerce";
+
     static String userRegistered(UUID eventId, long userId) {
+        return userRegistered(eventId, userId, "subject-" + userId);
+    }
+
+    static String userRegistered(UUID eventId, long userId, String subject) {
         return envelope(eventId, "UserRegistered", """
-                {"userId": %d, "status": "ACTIVE"}""".formatted(userId));
+                {"userId": %d, "issuer": "%s", "subject": "%s", "status": "ACTIVE"}"""
+                .formatted(userId, ISSUER, subject));
     }
 
     static String userDeactivated(UUID eventId, long userId) {

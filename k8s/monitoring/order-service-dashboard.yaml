@@ -176,8 +176,8 @@ data:
         },
         {
           "id": 5,
-          "title": "Orders accepted in the last hour",
-          "description": "Estimated number of order creation requests that returned HTTP 201. Orders start in PENDING.",
+          "title": "Orders placed in the last hour",
+          "description": "Orders saved as PENDING with OrderPlaced written to the outbox (orders.placed counter). Counted only after the transaction commits.",
           "type": "stat",
           "datasource": {
             "type": "prometheus",
@@ -208,18 +208,18 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(increase(http_server_requests_seconds_count{application=\"order-service\",method=\"POST\",status=\"201\",uri=\"/api/v1/orders\"}[1h]))",
+              "expr": "sum(increase(orders_placed_total{application=\"order-service\"}[1h]))",
               "editorMode": "code",
               "instant": true,
               "range": false,
-              "legendFormat": "Orders accepted in the last hour"
+              "legendFormat": "Orders placed in the last hour"
             }
           ]
         },
         {
           "id": 6,
-          "title": "Successful cancellation requests in the last hour",
-          "description": "Estimated number of cancellation requests that returned HTTP 200, including retries for already cancelled orders.",
+          "title": "Orders cancelled in the last hour",
+          "description": "CONFIRMED orders cancelled (orders.cancelled counter). Retries on an already cancelled order are not counted.",
           "type": "stat",
           "datasource": {
             "type": "prometheus",
@@ -250,11 +250,11 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(increase(http_server_requests_seconds_count{application=\"order-service\",method=\"POST\",status=\"200\",uri=\"/api/v1/orders/{id}/cancel\"}[1h]))",
+              "expr": "sum(increase(orders_cancelled_total{application=\"order-service\"}[1h]))",
               "editorMode": "code",
               "instant": true,
               "range": false,
-              "legendFormat": "Successful cancellation requests in the last hour"
+              "legendFormat": "Orders cancelled in the last hour"
             }
           ]
         }
