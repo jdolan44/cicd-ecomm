@@ -20,7 +20,7 @@ import java.util.UUID;
 
 /**
  * The customer's own orders. Who the customer is comes from the access token
- * (SecurityConfig requires the customer role), never from the request.
+ * (SecurityConfig requires the user role), never from the request.
  */
 @RestController
 @RequestMapping("/api/v1/orders")
