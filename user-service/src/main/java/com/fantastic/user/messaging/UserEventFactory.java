@@ -25,7 +25,10 @@ public class UserEventFactory
 
     public OutboxEvent createUserRegisteredOutboxEvent(User user)
     {
-        UserRegisteredPayload payload = new UserRegisteredPayload(user.getId(), user.getStatus().name());
+        UserRegisteredPayload payload = new UserRegisteredPayload(user.getId(),
+                                                                  user.getIdentityIssuer(),
+                                                                  user.getIdentitySubject(),
+                                                                  user.getStatus().name());
 
         return createOutboxEvent(user,
                                  USER_REGISTERED_EVENT_TYPE,
@@ -65,7 +68,7 @@ public class UserEventFactory
                                      String occurredAt,
                                      Object payload) { }
 
-    private record UserRegisteredPayload(Long userId, String status) { }
+    private record UserRegisteredPayload(Long userId, String issuer, String subject, String status) { }
 
     private record UserDeactivatedPayload(Long userId) { }
 }
