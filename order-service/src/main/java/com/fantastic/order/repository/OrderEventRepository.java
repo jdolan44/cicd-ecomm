@@ -1,6 +1,6 @@
 package com.fantastic.order.repository;
 
-import com.fantastic.order.entity.OutboxEvent;
+import com.fantastic.order.entity.OrderEvent;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -8,7 +8,7 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.UUID;
 
-public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> {
+public interface OrderEventRepository extends JpaRepository<OrderEvent, UUID> {
 
     /**
      * The oldest unpublished events, locked until the calling transaction ends.
@@ -21,7 +21,7 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
             order by created_at
             limit :limit
             for update skip locked""", nativeQuery = true)
-    List<OutboxEvent> lockUnpublished(@Param("limit") int limit);
+    List<OrderEvent> lockUnpublished(@Param("limit") int limit);
 
     long countByPublishedAtIsNull();
 }

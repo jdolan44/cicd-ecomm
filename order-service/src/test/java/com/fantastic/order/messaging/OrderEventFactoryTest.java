@@ -2,36 +2,28 @@ package com.fantastic.order.messaging;
 
 import com.fantastic.order.config.OrderKafkaProperties;
 import com.fantastic.order.entity.Order;
-import com.fantastic.order.entity.OutboxEvent;
-import com.fantastic.order.messaging.factory.EventFactory;
+import com.fantastic.order.entity.OrderEvent;
 import com.fantastic.order.messaging.factory.OrderEventFactory;
-import com.fantastic.order.repository.OutboxEventRepository;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
 
 /** The events order-service writes match contracts/events/OrderPlaced.json and OrderCancelled.json. */
-@ExtendWith(MockitoExtension.class)
-class OrderOutboxTest {
+class OrderEventFactoryTest {
 
     static final UUID ORDER_ID = UUID.fromString("00000000-0000-0000-0000-000000000042");
 
-    @Mock OutboxEventRepository repository;
     final JsonMapper json = JsonMapper.builder().build();
-    OrderOutbox outbox;
+    final OrderEventFactory factory = factory("order-events");
 
     static OrderKafkaProperties properties(String orderTopic) {
         return new OrderKafkaProperties(
@@ -39,15 +31,8 @@ class OrderOutboxTest {
                 new OrderKafkaProperties.Relay(true, Duration.ofMillis(500), 100, Duration.ofSeconds(20)));
     }
 
-    private OrderOutbox outbox(String orderTopic) {
-        return new OrderOutbox(repository,
-                new OrderEventFactory(new EventFactory(json), properties(orderTopic)));
-    }
-
-    @BeforeEach
-    void create() {
-        outbox = outbox("order-events");
-        when(repository.save(any(OutboxEvent.class))).thenAnswer(call -> call.getArgument(0));
+    private OrderEventFactory factory(String orderTopic) {
+        return new OrderEventFactory(json, properties(orderTopic));
     }
 
     private static Order order() {
@@ -61,7 +46,7 @@ class OrderOutboxTest {
     @Test void orderPlacedCarriesTheContractFields() {
         Instant before = Instant.now();
 
-        OutboxEvent event = outbox.orderPlaced(order());
+        OrderEvent event = factory.createOrderPlaced(order());
 
         assertEquals("order-events", event.getTopic());
         assertEquals(ORDER_ID.toString(), event.getMessageKey());
@@ -88,7 +73,7 @@ class OrderOutboxTest {
     }
 
     @Test void orderCancelledCarriesOnlyTheOrderId() {
-        OutboxEvent event = outbox.orderCancelled(order());
+        OrderEvent event = factory.createOrderCancelled(order());
 
         assertEquals("order-events", event.getTopic());
         assertEquals(ORDER_ID.toString(), event.getMessageKey());
@@ -102,23 +87,45 @@ class OrderOutboxTest {
     }
 
     @Test void everyEventGetsItsOwnRandomId() {
-        OutboxEvent first = outbox.orderPlaced(order());
-        OutboxEvent second = outbox.orderPlaced(order());
+        OrderEvent first = factory.createOrderPlaced(order());
+        OrderEvent second = factory.createOrderPlaced(order());
 
         assertNotEquals(first.getEventId(), second.getEventId());
         assertEquals(4, first.getEventId().version());
     }
 
     @Test void theTopicComesFromConfiguration() {
-        OrderOutbox renamed = outbox("orders-v2");
+        OrderEventFactory renamed = factory("orders-v2");
 
-        assertEquals("orders-v2", renamed.orderCancelled(order()).getTopic());
+        assertEquals("orders-v2", renamed.createOrderCancelled(order()).getTopic());
     }
 
-    @Test void theEventIsSavedAsANewRow() {
-        OutboxEvent event = outbox.orderPlaced(order());
+    @Test void theEventIsANewOutboxRow() {
+        OrderEvent event = factory.createOrderPlaced(order());
 
         assertTrue(event.isNew());
         assertEquals(event.getEventId(), event.getId());
+    }
+
+    /** Read back the way inventory-service reads them: into the contract records, ignoring eventType. */
+    @Test void theEventsReadBackAsTheContractRecords() {
+        JsonMapper reader = JsonMapper.builder()
+                .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .build();
+
+        OrderEvent placedRow = factory.createOrderPlaced(order());
+        OrderPlaced placed = reader.readValue(placedRow.getPayload(), OrderPlaced.class);
+        assertEquals(OrderPlaced.TYPE, placed.eventType());
+        assertEquals(placedRow.getEventId(), placed.eventId());
+        assertEquals(OrderPlaced.VERSION, placed.eventVersion());
+        assertNotNull(placed.occurredAt());
+        assertEquals(new OrderPlaced.Payload(ORDER_ID, 7L, List.of(
+                        new OrderPlaced.Item(101L, 2, 1500L), new OrderPlaced.Item(102L, 1, 250L)), 3250L),
+                placed.payload());
+
+        OrderCancelled cancelled = reader.readValue(factory.createOrderCancelled(order()).getPayload(),
+                OrderCancelled.class);
+        assertEquals(OrderCancelled.TYPE, cancelled.eventType());
+        assertEquals(new OrderCancelled.Payload(ORDER_ID), cancelled.payload());
     }
 }

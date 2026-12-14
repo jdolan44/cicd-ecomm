@@ -1,12 +1,11 @@
 package com.fantastic.order.messaging;
 
 import com.fantastic.order.config.OrderKafkaProperties;
-import com.fantastic.order.entity.OutboxEvent;
-import com.fantastic.order.repository.OutboxEventRepository;
+import com.fantastic.order.entity.OrderEvent;
+import com.fantastic.order.repository.OrderEventRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.kafka.core.KafkaOperations;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionOperations;
@@ -18,9 +17,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Publishes outbox rows to Kafka, oldest first, and marks each one published
- * once the broker has acknowledged it. This is the only class in
- * order-service that sends to Kafka.
+ * Publishes outbox rows (OrderEvent) to Kafka through EventProducer, oldest
+ * first, and marks each one published once the broker has acknowledged it.
  *
  * <p>Delivery is at least once: if the service stops between the broker's
  * acknowledgement and the commit, the event is sent again on the next poll.
@@ -30,27 +28,27 @@ import java.util.concurrent.TimeoutException;
  */
 @Component
 @ConditionalOnProperty(prefix = "order.kafka.relay", name = "enabled", havingValue = "true", matchIfMissing = true)
-public class OutboxRelay {
+public class OrderEventRelay {
 
-    private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
+    private static final Logger log = LoggerFactory.getLogger(OrderEventRelay.class);
 
-    private final OutboxEventRepository outbox;
-    private final KafkaOperations<String, String> kafka;
+    private final OrderEventRepository events;
+    private final EventProducer producer;
     private final TransactionOperations transactions;
     private final int batchSize;
     private final Duration sendTimeout;
 
-    public OutboxRelay(OutboxEventRepository outbox, KafkaOperations<String, String> kafka,
-                       TransactionOperations transactions, OrderKafkaProperties properties) {
-        this.outbox = outbox;
-        this.kafka = kafka;
+    public OrderEventRelay(OrderEventRepository events, EventProducer producer,
+                           TransactionOperations transactions, OrderKafkaProperties properties) {
+        this.events = events;
+        this.producer = producer;
         this.transactions = transactions;
         this.batchSize = properties.relay().batchSize();
         this.sendTimeout = properties.relay().sendTimeout();
     }
 
     @Scheduled(fixedDelayString = "${order.kafka.relay.interval:500ms}")
-    public void relay() {
+    public void publishPendingEvents() {
         int published;
         do {
             published = publishBatch();
@@ -60,10 +58,10 @@ public class OutboxRelay {
     /** Publishes up to one batch; returns how many events were published. */
     public int publishBatch() {
         Integer published = transactions.execute(status -> {
-            List<OutboxEvent> batch = outbox.lockUnpublished(batchSize);
+            List<OrderEvent> batch = events.lockUnpublished(batchSize);
             int sent = 0;
-            for (OutboxEvent event : batch) {
-                if (!send(event)) {
+            for (OrderEvent event : batch) {
+                if (!publish(event)) {
                     break;
                 }
                 event.markPublished();
@@ -74,10 +72,9 @@ public class OutboxRelay {
         return published == null ? 0 : published;
     }
 
-    private boolean send(OutboxEvent event) {
+    private boolean publish(OrderEvent event) {
         try {
-            kafka.send(event.getTopic(), event.getMessageKey(), event.getPayload())
-                    .get(sendTimeout.toMillis(), TimeUnit.MILLISECONDS);
+            producer.publish(event).get(sendTimeout.toMillis(), TimeUnit.MILLISECONDS);
             log.info("Published event {} to topic {}", event.getEventId(), event.getTopic());
             return true;
         } catch (InterruptedException e) {

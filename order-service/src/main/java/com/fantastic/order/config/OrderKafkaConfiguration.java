@@ -8,14 +8,14 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.util.backoff.FixedBackOff;
 
 /**
- * Kafka listeners' error handling, and scheduling for OutboxRelay.
+ * Kafka consumers' error handling, and scheduling for OrderEventRelay.
  *
  * <p>Kept out of OrderApplication so that slice tests such as @WebMvcTest,
  * which skip scanned @Configuration classes, start without Kafka or a relay.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
-public class KafkaConfig {
+public class OrderKafkaConfiguration {
 
     /**
      * A failing event is retried three times, a second apart (the database
@@ -24,7 +24,7 @@ public class KafkaConfig {
      * would not change it. A dead-letter topic can later replace "skipped".
      */
     @Bean
-    DefaultErrorHandler kafkaErrorHandler() {
+    DefaultErrorHandler orderEventErrorHandler() {
         DefaultErrorHandler handler = new DefaultErrorHandler(new FixedBackOff(1000L, 3L));
         handler.addNotRetryableExceptions(MalformedEventException.class);
         return handler;

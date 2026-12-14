@@ -20,7 +20,13 @@ import static org.junit.jupiter.api.Assertions.*;
 /** InventoryClient against an in-process fake inventory-service. */
 class InventoryClientTest {
 
-    static final Duration DEADLINE = Duration.ofMillis(300);
+    /**
+     * Generous, so a cold JVM (gRPC/protobuf class loading on the first call, slow CI
+     * runners) cannot turn an ordinary answer into DEADLINE_EXCEEDED.
+     */
+    static final Duration DEADLINE = Duration.ofSeconds(5);
+    /** Only for the test that waits for the deadline to pass. */
+    static final Duration SHORT_DEADLINE = Duration.ofMillis(300);
 
     private FakeGrpcServer grpc;
     private InventoryClient client;
@@ -28,7 +34,11 @@ class InventoryClientTest {
     @BeforeEach
     void start() {
         grpc = new FakeGrpcServer();
-        client = new InventoryClient(ProductServiceGrpc.newBlockingStub(grpc.channel()), new OrderGrpcProperties(DEADLINE));
+        client = clientWith(DEADLINE);
+    }
+
+    private InventoryClient clientWith(Duration deadline) {
+        return new InventoryClient(ProductServiceGrpc.newBlockingStub(grpc.channel()), new OrderGrpcProperties(deadline));
     }
 
     @AfterEach
@@ -110,6 +120,7 @@ class InventoryClientTest {
     @Timeout(5)
     void inventoryThatNeverAnswersFailsOnceTheDeadlinePasses() {
         grpc.products.neverAnswer();
+        InventoryClient client = clientWith(SHORT_DEADLINE);
         long started = System.nanoTime();
 
         DependencyUnavailableException failure =
@@ -119,14 +130,13 @@ class InventoryClientTest {
         assertEquals(Status.Code.DEADLINE_EXCEEDED, statusOf(failure));
         assertEquals("inventory-service did not answer in time", failure.getMessage());
         assertEquals("inventory-service", failure.getDependency());
-        assertTrue(waitedMillis >= DEADLINE.toMillis() - 50, "gave up after " + waitedMillis + " ms");
+        assertTrue(waitedMillis >= SHORT_DEADLINE.toMillis() - 50, "gave up after " + waitedMillis + " ms");
     }
 
     @Test void failingInventoryIsUnavailable() {
         grpc.products.failWith(Status.UNAVAILABLE);
 
-        DependencyUnavailableException failure =
-                assertThrows(DependencyUnavailableException.class, () -> client.currentUnitPriceCents(101));
+        DependencyUnavailableException failure = assertThrows(DependencyUnavailableException.class, () -> client.currentUnitPriceCents(101));
 
         assertEquals("inventory-service is unavailable (UNAVAILABLE)", failure.getMessage());
     }

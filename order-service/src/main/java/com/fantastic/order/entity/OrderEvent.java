@@ -7,13 +7,14 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * An event waiting to be published to Kafka. It is written in the same
- * transaction as the order change it describes, and OutboxRelay publishes it
- * later, so an order is never saved without its event or the other way round.
+ * An order event waiting to be published to Kafka: a row of the outbox table.
+ * It is written in the same transaction as the order change it describes, and
+ * OrderEventRelay publishes it later, so an order is never saved without its
+ * event or the other way round.
  */
 @Entity
 @Table(name = "outbox")
-public class OutboxEvent implements Persistable<UUID> {
+public class OrderEvent implements Persistable<UUID> {
 
     /** The eventId consumers record to recognise duplicates; the same value is in the payload. */
     @Id
@@ -44,15 +45,15 @@ public class OutboxEvent implements Persistable<UUID> {
     @Transient
     private boolean isNew = true;
 
-    protected OutboxEvent() {
+    protected OrderEvent() {
         // for JPA
     }
 
-    public OutboxEvent(String topic, String messageKey, String payload) {
+    public OrderEvent(String topic, String messageKey, String payload) {
         this(UUID.randomUUID(), topic, messageKey, payload);
     }
 
-    public OutboxEvent(UUID eventId, String topic, String messageKey, String payload) {
+    public OrderEvent(UUID eventId, String topic, String messageKey, String payload) {
         this.eventId = eventId;
         this.topic = topic;
         this.messageKey = messageKey;

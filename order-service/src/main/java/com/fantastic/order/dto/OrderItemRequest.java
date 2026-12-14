@@ -3,7 +3,8 @@ package com.fantastic.order.dto;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
-public record PlaceOrderItemRequest(
+/** One line of POST /api/v1/orders: which product and how many. */
+public record OrderItemRequest(
         @NotNull(message = "Product ID is required")
         @Positive(message = "Product ID must be positive")
         Long productId,

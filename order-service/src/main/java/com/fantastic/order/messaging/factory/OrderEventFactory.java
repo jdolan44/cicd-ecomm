@@ -2,51 +2,67 @@ package com.fantastic.order.messaging.factory;
 
 import com.fantastic.order.config.OrderKafkaProperties;
 import com.fantastic.order.entity.Order;
-import com.fantastic.order.entity.OutboxEvent;
-import com.fantastic.order.messaging.OrderCancelledPayload;
-import com.fantastic.order.messaging.OrderPlacedPayload;
+import com.fantastic.order.entity.OrderEvent;
+import com.fantastic.order.messaging.OrderCancelled;
+import com.fantastic.order.messaging.OrderPlaced;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * Builds the events order-service publishes on order-events, from an order
  * that the business logic (OrderService) has already created or changed.
- * Only maps the order to the contract (contracts/events/OrderPlaced.json,
- * OrderCancelled.json); it saves nothing and sends nothing.
+ * Maps the order to the contract (contracts/events/OrderPlaced.json,
+ * OrderCancelled.json), wraps it in the envelope every event shares and turns
+ * it into an outbox row; it saves nothing and sends nothing.
  */
 @Component
 public class OrderEventFactory {
 
-    public static final String ORDER_PLACED = "OrderPlaced";
-    public static final String ORDER_CANCELLED = "OrderCancelled";
-    static final int ORDER_PLACED_VERSION = 1;
-    static final int ORDER_CANCELLED_VERSION = 1;
-
-    private final EventFactory events;
+    private final JsonMapper json;
     private final String topic;
 
-    public OrderEventFactory(EventFactory events, OrderKafkaProperties properties) {
-        this.events = events;
+    public OrderEventFactory(JsonMapper json, OrderKafkaProperties properties) {
+        this.json = json;
         this.topic = properties.topics().orderEvents();
     }
 
-    public OutboxEvent orderPlaced(Order order) {
-        List<OrderPlacedPayload.Item> items = order.getItems().stream()
-                .map(item -> new OrderPlacedPayload.Item(
+    public OrderEvent createOrderPlaced(Order order) {
+        List<OrderPlaced.Item> items = order.getItems().stream()
+                .map(item -> new OrderPlaced.Item(
                         item.getProductId(), item.getQuantity(), item.getUnitPriceCents()))
                 .toList();
-        OrderPlacedPayload payload = new OrderPlacedPayload(
+        OrderPlaced.Payload payload = new OrderPlaced.Payload(
                 order.getId(), order.getUserId(), items, order.getTotalCents());
-        return create(order, ORDER_PLACED, ORDER_PLACED_VERSION, payload);
+        return create(order, OrderPlaced.TYPE, OrderPlaced.VERSION, payload);
     }
 
-    public OutboxEvent orderCancelled(Order order) {
-        return create(order, ORDER_CANCELLED, ORDER_CANCELLED_VERSION, new OrderCancelledPayload(order.getId()));
+    public OrderEvent createOrderCancelled(Order order) {
+        return create(order, OrderCancelled.TYPE, OrderCancelled.VERSION, new OrderCancelled.Payload(order.getId()));
     }
 
-    // Keyed by order ID: all events of one order land on one partition, in order.
-    private OutboxEvent create(Order order, String eventType, int eventVersion, Object payload) {
-        return events.create(topic, order.getId().toString(), eventType, eventVersion, payload);
+    /**
+     * Wraps the payload in the envelope (contracts/events). occurredAt is an
+     * ISO-8601 instant, written as a string so its format never depends on
+     * Jackson settings. Keyed by order ID: all events of one order land on
+     * one partition, in order.
+     *
+     * @param eventVersion the payload's version; a breaking change gets a new one
+     * @param payload      the event-specific data, serialised to JSON as it is
+     */
+    private OrderEvent create(Order order, String eventType, int eventVersion, Object payload) {
+        UUID eventId = UUID.randomUUID();
+        Map<String, Object> envelope = new LinkedHashMap<>();
+        envelope.put("eventId", eventId);
+        envelope.put("eventType", eventType);
+        envelope.put("eventVersion", eventVersion);
+        envelope.put("occurredAt", Instant.now().toString());
+        envelope.put("payload", payload);
+        return new OrderEvent(eventId, topic, order.getId().toString(), json.writeValueAsString(envelope));
     }
 }
