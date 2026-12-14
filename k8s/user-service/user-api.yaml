@@ -58,7 +58,7 @@ spec:
             - name: SPRING_JPA_HIBERNATE_DDL_AUTO
               value: update
             - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI
-              value: http://auth.shop.local/realms/shop-local
+              value: https://auth.shop.local/realms/shop-local
             - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI
               value: http://keycloak:8080/realms/shop-local/protocol/openid-connect/certs
           readinessProbe:
