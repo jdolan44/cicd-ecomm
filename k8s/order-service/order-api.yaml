@@ -75,6 +75,9 @@ spec:
             - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI
               value: http://keycloak:8080/realms/shop-local/protocol/openid-connect/certs
           volumeMounts:
+            - name: grpc-tls
+              mountPath: /etc/grpc/tls
+              readOnly: true
             - name: kafka-user
               mountPath: /etc/kafka/user
               readOnly: true
@@ -91,6 +94,9 @@ spec:
             initialDelaySeconds: 60
             periodSeconds: 20
       volumes:
+        - name: grpc-tls
+          secret:
+            secretName: order-grpc-tls
         - name: kafka-user
           secret:
             secretName: order-service-kafka-user
