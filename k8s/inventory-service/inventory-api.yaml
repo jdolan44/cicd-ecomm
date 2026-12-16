@@ -15,6 +15,9 @@ spec:
       imagePullSecrets:
         - name: gitlab-registry
       volumes:
+        - name: grpc-tls
+          secret:
+            secretName: inventory-grpc-tls
         - name: kafka-user-certs
           secret:
             secretName: inventory-service
@@ -32,6 +35,9 @@ spec:
           image: registry.gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/yaodong-bi/team-2-ecomm/inventory-api:latest
           imagePullPolicy: Always
           volumeMounts:
+            - name: grpc-tls
+              mountPath: /etc/grpc/tls
+              readOnly: true
             - name: kafka-user-certs
               mountPath: /certs/kafka/user
               readOnly: true
