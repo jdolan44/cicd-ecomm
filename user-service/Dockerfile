@@ -17,13 +17,12 @@ RUN $JAVA_HOME/bin/jlink \
 	--compress=2 \
 	--output /opt/jre
 
-# Distroless has no useradd/groupadd tools, so define the dedicated runtime
-# user and group metadata in the builder stage.
+# Define the dedicated runtime user and group metadata in the builder stage.
 RUN printf 'user-service:x:10001:10001:User service application user:/app:/sbin/nologin\n' > /tmp/user-service-passwd \
 	&& printf 'user-service:x:10001:\n' > /tmp/user-service-group
 
 # Run Stage
-FROM gcr.io/distroless/base-debian12:nonroot AS worker
+FROM gcr.io/distroless/base-debian13:nonroot@sha256:90ec1ffea069bc956aefca8e868eaf22db7126950e25fc63913c07a5c518ec75 AS worker
 WORKDIR /app
 
 COPY --from=builder /opt/jre /opt/jre

@@ -33,6 +33,8 @@ spec:
       containers:
         - name: inventory-api
           image: registry.gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/yaodong-bi/team-2-ecomm/inventory-api:latest
+          securityContext:
+            allowPrivilegeEscalation: false
           imagePullPolicy: Always
           volumeMounts:
             - name: grpc-tls
