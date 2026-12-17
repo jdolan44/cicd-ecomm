@@ -16,8 +16,10 @@ spec:
         - name: gitlab-registry
       containers:
         - name: order-api
-          image: registry.gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/yaodong-bi/team-2-ecomm/order-api:5a312d9e
-          imagePullPolicy: IfNotPresent
+          image: registry.gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/yaodong-bi/team-2-ecomm/order-api:latest
+          securityContext:
+            allowPrivilegeEscalation: false
+          imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 8080
@@ -45,6 +47,45 @@ spec:
               value: static://user-api:9090
             - name: INVENTORY_GRPC_TARGET
               value: static://inventory-api:9090
+            # Kafka (k8s/kafka): the Strimzi broker's TLS listener, with the
+            # order-service KafkaUser's certificate (mutual TLS). Both Secrets
+            # are copied from the kafka namespace.
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: local-kafka-kafka-bootstrap.kafka.svc:9093
+            - name: SPRING_KAFKA_SECURITY_PROTOCOL
+              value: SSL
+            - name: SPRING_KAFKA_SSL_KEY_STORE_TYPE
+              value: PKCS12
+            - name: SPRING_KAFKA_SSL_KEY_STORE_LOCATION
+              value: file:/etc/kafka/user/user.p12
+            - name: SPRING_KAFKA_SSL_KEY_STORE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: order-service-kafka-user
+                  key: user.password
+            - name: SPRING_KAFKA_SSL_TRUST_STORE_TYPE
+              value: PKCS12
+            - name: SPRING_KAFKA_SSL_TRUST_STORE_LOCATION
+              value: file:/etc/kafka/ca/ca.p12
+            - name: SPRING_KAFKA_SSL_TRUST_STORE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: local-kafka-cluster-ca-cert
+                  key: ca.password
+            - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI
+              value: https://auth.shop.local/realms/shop-local
+            - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI
+              value: http://keycloak:8080/realms/shop-local/protocol/openid-connect/certs
+          volumeMounts:
+            - name: grpc-tls
+              mountPath: /etc/grpc/tls
+              readOnly: true
+            - name: kafka-user
+              mountPath: /etc/kafka/user
+              readOnly: true
+            - name: kafka-cluster-ca
+              mountPath: /etc/kafka/ca
+              readOnly: true
           readinessProbe:
             tcpSocket:
               port: http
@@ -54,11 +95,29 @@ spec:
               port: http
             initialDelaySeconds: 60
             periodSeconds: 20
+      volumes:
+        - name: grpc-tls
+          secret:
+            secretName: order-grpc-tls
+        - name: kafka-user
+          secret:
+            secretName: order-service-kafka-user
+            items:
+              - key: user.p12
+                path: user.p12
+        - name: kafka-cluster-ca
+          secret:
+            secretName: local-kafka-cluster-ca-cert
+            items:
+              - key: ca.p12
+                path: ca.p12
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: order-api
+  labels:
+    app: order-api
 spec:
   selector:
     app: order-api

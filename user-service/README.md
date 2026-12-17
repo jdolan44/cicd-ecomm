@@ -1,67 +1,33 @@
-# User Service
+# User API
 
-Spring Boot service for registering, retrieving, and deactivating user profiles.
+Sign in through Keycloak, then register a shop profile once per account.
+Use `GET /api/v1/users/me` to check whether you already have one.
 
-## Run with Docker
+| Method | Endpoint | Realm role | Purpose |
+| --- | --- | --- | --- |
+| POST | `/api/v1/users` | `user` | Register your profile |
+| GET | `/api/v1/users/me` | `user` | View your profile |
+| GET | `/api/v1/users/{id}` | `admin` | Look up a user |
+| PATCH | `/api/v1/users/{id}/deactivate` | `admin` | Deactivate a user |
 
-Create the Docker network and database volume:
+## Service communication
 
-```bash
-docker network create user-service-net
-docker volume create user-postgres-data
+- **Publishes** `UserRegistered` and `UserDeactivated` to `user-events`.
+- **Subscribes** to no Kafka topics.
+- **[gRPC](../contracts/proto/user.proto)** exposes `GetUser` and
+  `GetUserByIdentity`.
+
+## Manual checks
+
+This service has no automated tests yet. From `user-service/`, build the
+JAR with JDK 17 and Maven 3.9.
+
+```sh
+mvn package -DskipTests
 ```
 
-Start PostgreSQL:
-
-```bash
-docker run -d \
-  --name user-postgres \
-  --network user-service-net \
-  -e POSTGRES_DB=userdb \
-  -e POSTGRES_USER=user \
-  -e POSTGRES_PASSWORD=password \
-  -p 5433:5432 \
-  -v user-postgres-data:/var/lib/postgresql/data \
-  postgres:15-alpine
-```
-
-Build the image from the repository root so Docker can include the shared
-protobuf contract:
-
-```bash
-docker build -f user-service/Dockerfile -t user-service:test .
-```
-
-Run it on the existing `user-service-net` network:
-
-```bash
-docker run --rm \
-  --name user-service \
-  --network user-service-net \
-  --env-file .env \
-  -p 8081:8080 \
-  -p 9091:9090 \
-  user-service:test
-```
-
-The HTTP API listens on container port `8080`; the gRPC `UserService` listens
-on container port `9090`.
-
-The `.env` file must define:
-
-```env
-SPRING_DATASOURCE_URL=jdbc:postgresql://user-postgres:5432/userdb
-SPRING_DATASOURCE_USERNAME=user
-SPRING_DATASOURCE_PASSWORD=password
-```
-
-## Endpoints
-
-```text
-POST   /api/v1/users
-GET    /api/v1/users/{id}
-GET    /api/v1/users/me       (requires X-User-Id)
-PATCH  /api/v1/users/{id}/deactivate
-```
-
-Use `requests.http` for example requests and validation scenarios.
+After [deployment](../docs/deployment-guide.md), follow the
+[shop API demo](../docs/demo.md) to sign in and register a profile.
+Call `GET /api/v1/users/me` with the same token and check that the returned
+ID matches the registered profile. The [outage demo](../docs/demo-user-outage.md)
+also checks how Order handles a failed User lookup and recovery.

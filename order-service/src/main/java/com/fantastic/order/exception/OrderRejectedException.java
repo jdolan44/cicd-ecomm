@@ -29,6 +29,11 @@ public class OrderRejectedException extends RuntimeException {
         return new OrderRejectedException(Reason.USER_NOT_FOUND, "User " + userId + " does not exist");
     }
 
+    /** The token is valid, but no UserRegistered has linked its issuer and subject to a user (yet). */
+    public static OrderRejectedException customerNotRegistered() {
+        return new OrderRejectedException(Reason.USER_NOT_FOUND, "No user is registered for this login");
+    }
+
     public static OrderRejectedException userDeactivated(long userId) {
         return new OrderRejectedException(Reason.USER_DEACTIVATED, "User " + userId + " is not active");
     }

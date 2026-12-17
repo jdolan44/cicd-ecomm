@@ -9,14 +9,14 @@ import java.util.List;
 import java.util.UUID;
 
 @Entity
-@Table(name = "orders")
+@Table(name = "orders", indexes = @Index(name = "ix_orders_user_created", columnList = "user_id, created_at"))
 public class Order {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    /** The user-service ID (int64 in user.proto). */
+    /** The user-service ID (int64 in user.proto) of the customer who placed it: its owner. */
     @Column(nullable = false)
     private Long userId;
 
@@ -33,6 +33,19 @@ public class Order {
 
     @Column(nullable = false)
     private Instant updatedAt;
+
+    /**
+     * Optimistic lock: a cancellation and an inventory outcome that touch the
+     * same order at the same moment cannot both win. The default lets
+     * ddl-auto=update add the column to an existing orders table.
+     */
+    @Version
+    @Column(nullable = false, columnDefinition = "bigint default 0")
+    private long version;
+
+    /** Why inventory-service could not reserve the items; set only when REJECTED. */
+    @Column(length = 64)
+    private String rejectionReason;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("lineNumber ASC")
@@ -60,6 +73,51 @@ public class Order {
         totalCents = newTotal;
     }
 
+    /**
+     * PENDING to CONFIRMED, once inventory-service has reserved the items.
+     *
+     * @return false, changing nothing, if the order is no longer PENDING
+     *         (a redelivered or late event)
+     */
+    public boolean confirm() {
+        if (status != OrderStatus.PENDING) {
+            return false;
+        }
+        moveTo(OrderStatus.CONFIRMED);
+        return true;
+    }
+
+    /**
+     * PENDING to REJECTED, when inventory-service could not reserve the items.
+     *
+     * @return false, changing nothing, if the order is no longer PENDING
+     */
+    public boolean reject(String reason) {
+        if (status != OrderStatus.PENDING) {
+            return false;
+        }
+        this.rejectionReason = reason;
+        moveTo(OrderStatus.REJECTED);
+        return true;
+    }
+
+    /**
+     * CONFIRMED to CANCELLED. Only a confirmed order holds a reservation to release.
+     *
+     * @throws IllegalStateException if the order is not CONFIRMED
+     */
+    public void cancel() {
+        if (status != OrderStatus.CONFIRMED) {
+            throw new IllegalStateException("Order " + id + " is " + status + ", not CONFIRMED");
+        }
+        moveTo(OrderStatus.CANCELLED);
+    }
+
+    private void moveTo(OrderStatus next) {
+        this.status = next;
+        this.updatedAt = Instant.now();
+    }
+
     public UUID getId() {
         return id;
     }
@@ -82,6 +140,14 @@ public class Order {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public long getVersion() {
+        return version;
+    }
+
+    public String getRejectionReason() {
+        return rejectionReason;
     }
 
     public List<OrderItem> getItems() {

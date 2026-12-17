@@ -1,9 +1,18 @@
+include:
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+  - template: Jobs/SAST.gitlab-ci.yml
+  - template: Jobs/SAST-IaC.gitlab-ci.yml
+  - template: Jobs/Container-Scanning.gitlab-ci.yml
+
 stages:
   - build
   - test
   - package
+  - scan
+  - gate
 
 variables:
+  AST_ENABLE_MR_PIPELINES: "true"
   MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
   MAVEN_CLI_OPTS: "--batch-mode --no-transfer-progress"
 
@@ -169,6 +178,170 @@ default:
   artifacts:
     reports:
       dotenv: $SERVICE_DIR/image.env
+
+trivy-dependencies:
+  stage: test
+  image:
+    name: aquasec/trivy:0.58.1
+    entrypoint: [""]
+  cache: []
+  needs: []
+  script:
+    - trivy fs --scanners vuln --format json --output trivy-deps.json .
+    - trivy convert --format table trivy-deps.json
+  artifacts:
+    when: always
+    paths: [trivy-deps.json]
+
+secret_detection:
+  rules:
+    - if: '$SECRET_DETECTION_DISABLED == "true" || $SECRET_DETECTION_DISABLED == "1"'
+      when: never
+    - &security-skip-open-mr
+      if: '$AST_ENABLE_MR_PIPELINES == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - &security-first-change
+      if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_COMMIT_BEFORE_SHA == "0000000000000000000000000000000000000000"'
+      changes:
+        compare_to: 'refs/heads/$CI_DEFAULT_BRANCH'
+        paths: &security-paths
+          - '**/src/**/*'
+          - '**/Dockerfile*'
+          - '**/.dockerignore'
+          - '**/*.{yaml,yml,properties,xml,sql,sh,ps1,http,pem,key,p12,jks,json}'
+          - '**/.env*'
+          - .gitlab-ci.yml
+          - .gitlab/**/*
+          - .gitleaks.toml
+          - .trivyignore
+    - &security-followup-change
+      if: '($CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_COMMIT_BEFORE_SHA != "0000000000000000000000000000000000000000") || ($AST_ENABLE_MR_PIPELINES == "true" && $CI_PIPELINE_SOURCE == "merge_request_event")'
+      changes: *security-paths
+
+# Preserve reports with identical filenames when the gate downloads artifacts.
+semgrep-sast:
+  rules:
+    - &sast-disabled
+      if: '$SAST_DISABLED == "true" || $SAST_DISABLED == "1"'
+      when: never
+    - if: '$SAST_EXCLUDED_ANALYZERS =~ /semgrep/'
+      when: never
+    - *security-skip-open-mr
+    - *security-first-change
+    - *security-followup-change
+  after_script: &copy-gate-report
+    - |
+      if [ -f "$GATE_REPORT" ]; then
+        mkdir -p "security-reports/$CI_JOB_NAME"
+        cp "$GATE_REPORT" "security-reports/$CI_JOB_NAME/"
+      fi
+  variables:
+    GATE_REPORT: gl-sast-report.json
+  artifacts:
+    paths: [gl-sast-report.json, "security-reports/$CI_JOB_NAME/"]
+
+kics-iac-sast:
+  rules:
+    - *sast-disabled
+    - if: '$SAST_EXCLUDED_ANALYZERS =~ /kics/'
+      when: never
+    - *security-skip-open-mr
+    - *security-first-change
+    - *security-followup-change
+  after_script: *copy-gate-report
+  variables:
+    GATE_REPORT: gl-sast-report.json
+  artifacts:
+    paths: [gl-sast-report.json, "security-reports/$CI_JOB_NAME/"]
+
+# Use the GitLab scanner as a template for one job per published image.
+container_scanning:
+  stage: scan
+  rules:
+    - when: never
+
+.service-container-scan:
+  extends: container_scanning
+  after_script: *copy-gate-report
+  variables:
+    GATE_REPORT: gl-container-scanning-report.json
+  artifacts:
+    paths:
+      - gl-container-scanning-report.json
+      - gl-dependency-scanning-report.json
+      - "**/gl-sbom-*.cdx.json"
+      - "security-reports/$CI_JOB_NAME/"
+  rules:
+    - if: '$CONTAINER_SCANNING_DISABLED == "true" || $CONTAINER_SCANNING_DISABLED == "1"'
+      when: never
+    - if: '$FORCE_REBUILD == "true"'
+    - if: '$CI_PIPELINE_SOURCE != "push" || $CI_COMMIT_BRANCH == null || $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH'
+      when: never
+    - *security-first-change
+    - *security-followup-change
+
+inventory-container-scanning:
+  extends: .service-container-scan
+  variables:
+    CS_IMAGE: "$CI_REGISTRY_IMAGE/inventory-api:$CI_COMMIT_SHORT_SHA"
+
+order-container-scanning:
+  extends: .service-container-scan
+  variables:
+    CS_IMAGE: "$CI_REGISTRY_IMAGE/order-api:$CI_COMMIT_SHORT_SHA"
+
+user-container-scanning:
+  extends: .service-container-scan
+  variables:
+    CS_IMAGE: "$CI_REGISTRY_IMAGE/user-api:$CI_COMMIT_SHORT_SHA"
+
+security-gate:
+  stage: gate
+  image: alpine:3.20
+  allow_failure: false #true: passes with warning
+  needs:
+    - { job: secret_detection, optional: true }
+    - { job: semgrep-sast, optional: true }
+    - { job: kics-iac-sast, optional: true }
+    - { job: inventory-container-scanning, optional: true }
+    - { job: order-container-scanning, optional: true }
+    - { job: user-container-scanning, optional: true }
+    - { job: trivy-dependencies, optional: true }
+  rules:
+    - *security-first-change
+    - *security-followup-change
+  script:
+    - apk add --no-cache jq
+    - |
+      : > blocking.txt
+      for report in gl-secret-detection-report.json security-reports/*/gl-*-report.json; do
+        [ -f "$report" ] || continue
+        jq -r --arg report "$report" --rawfile ignored .gitlab/secret-detection-ignore.txt '
+          ($ignored | gsub("\r"; "") | split("\n")
+            | map(select(length > 0 and (startswith("#") | not)))) as $ignored_ids
+          |
+          .vulnerabilities[]
+          | select(.severity == "Critical" or .severity == "High")
+          | select(($report == "gl-secret-detection-report.json"
+                    and (.id as $id | $ignored_ids | index($id) != null)) | not)
+          | [$report, .severity, (.name // .identifiers[0].value), (.location.file // .location.image // "")]
+          | @tsv
+        ' "$report" >> blocking.txt
+      done
+      if [ -f trivy-deps.json ]; then
+        jq -r '
+          .Results[]?.Vulnerabilities[]?
+          | select(.Severity == "CRITICAL" or .Severity == "HIGH")
+          | [.Severity, .VulnerabilityID, .PkgName, .InstalledVersion]
+          | @tsv
+        ' trivy-deps.json >> blocking.txt
+      fi
+      cat blocking.txt
+      echo "Blocking findings: $(wc -l < blocking.txt)"
+      test ! -s blocking.txt
+  artifacts:
+    when: always
+    paths: [blocking.txt]
 
 inventory-build:
   extends: [.build, .inventory-changes]

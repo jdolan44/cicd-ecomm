@@ -42,9 +42,9 @@ public class ProductGrpcService extends ProductServiceGrpc.ProductServiceImplBas
         }
 
         try {
-            Product current = products.getProductById(request.getId());
-            Product updated = getUpdatedProduct(request, current);
-            response.onNext(toProto(products.updateProduct(request.getId(), updated)));
+            Product updated = products.updateProductFromCurrent(request.getId(),
+                    current -> getUpdatedProduct(request, current));
+            response.onNext(toProto(updated));
             response.onCompleted();
         } catch (ProductNotFoundException e) {
             response.onError(Status.NOT_FOUND.withDescription(e.getMessage()).asRuntimeException());

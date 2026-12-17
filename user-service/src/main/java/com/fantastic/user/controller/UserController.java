@@ -7,14 +7,17 @@ import com.fantastic.user.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/v1/users")
@@ -28,13 +31,14 @@ public class UserController
     }
 
     @PostMapping
-    public ResponseEntity<UserResponse> registerUser(@Valid
-                                                     @RequestBody
-                                                     UserRegistrationRequest request)
+    public ResponseEntity<UserResponse> registerUser(@AuthenticationPrincipal Jwt jwt,
+                                                     @Valid @RequestBody UserRegistrationRequest request)
     {
         User user = userService.registerUser(request.username(),
                                              request.email(),
-                                             request.displayName());
+                                             request.displayName(),
+                                             jwt.getIssuer().toString(),
+                                             requireSubject(jwt));
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -48,9 +52,19 @@ public class UserController
     }
 
     @GetMapping("/me")
-    public UserResponse getCurrentUser(@RequestHeader("X-User-Id") Long userId)
+    public UserResponse getCurrentUser(@AuthenticationPrincipal Jwt jwt)
     {
-        return UserResponse.from(userService.getUserById(userId));
+        return UserResponse.from(userService.getUserByIdentity(jwt.getIssuer().toString(), requireSubject(jwt)));
+    }
+
+    private String requireSubject(Jwt jwt)
+    {
+        String subject = jwt.getSubject();
+        if (!StringUtils.hasText(subject))
+        {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Access token is missing a subject");
+        }
+        return subject;
     }
 
     @PatchMapping("/{id}/deactivate")
