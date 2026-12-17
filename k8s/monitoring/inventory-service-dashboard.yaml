@@ -1,0 +1,219 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: inventory-service-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  inventory-service.json: |
+    {
+      "uid": "ecommerce-inventory-service",
+      "title": "Inventory Service",
+      "tags": [
+        "ecommerce",
+        "inventory-service"
+      ],
+      "schemaVersion": 39,
+      "editable": false,
+      "refresh": "30s",
+      "time": {
+        "from": "now-1h",
+        "to": "now"
+      },
+      "panels": [
+        {
+          "id": 1,
+          "title": "Product API request rate",
+          "description": "Completed product requests per second over five minutes.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {},
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum(rate(http_server_requests_seconds_count{application=\"inventory-service\",uri=~\"/api/v1/products(/.*)?\"}[5m]))",
+              "editorMode": "code",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Requests/s"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "title": "Product API 5xx rate",
+          "description": "Product API responses with HTTP 5xx status per second over five minutes.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 0,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {},
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum(rate(http_server_requests_seconds_count{application=\"inventory-service\",uri=~\"/api/v1/products(/.*)?\",status=~\"5..\"}[5m]))\nor 0 * sum(rate(http_server_requests_seconds_count{application=\"inventory-service\",uri=~\"/api/v1/products(/.*)?\"}[5m]))",
+              "editorMode": "code",
+              "instant": false,
+              "range": true,
+              "legendFormat": "5xx responses/s"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "title": "Product API p95 latency",
+          "description": "Estimated p95 response time over five minutes, grouped by HTTP status.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 8,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {},
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "histogram_quantile(0.95,\n  sum by (le, status) (\n    rate(http_server_requests_seconds_bucket{application=\"inventory-service\",uri=~\"/api/v1/products(/.*)?\"}[5m])\n  )\n)",
+              "editorMode": "code",
+              "instant": false,
+              "range": true,
+              "legendFormat": "HTTP {{status}}"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "title": "Database connection waiters",
+          "description": "Maximum number of threads waiting for a database connection across inventory pools.",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 8,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {},
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "max(hikaricp_connections_pending{application=\"inventory-service\"})",
+              "editorMode": "code",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Waiting threads"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "title": "Products created in the last hour",
+          "description": "Estimated number of successful additions to the product catalog in the hour ending at the selected time.",
+          "type": "stat",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 16,
+            "w": 24,
+            "h": 4
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "graphMode": "none",
+            "colorMode": "none"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum(increase(inventory_products_total{application=\"inventory-service\"}[1h]))",
+              "editorMode": "code",
+              "instant": true,
+              "range": false,
+              "legendFormat": "Products created"
+            }
+          ]
+        }
+      ]
+    }

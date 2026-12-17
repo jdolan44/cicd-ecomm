@@ -14,15 +14,59 @@ spec:
     spec:
       imagePullSecrets:
         - name: gitlab-registry
+      volumes:
+        - name: grpc-tls
+          secret:
+            secretName: inventory-grpc-tls
+        - name: kafka-user-certs
+          secret:
+            secretName: inventory-service
+            items:
+              - key: user.p12
+                path: user.p12
+        - name: kafka-ca-certs
+          secret:
+            secretName: local-kafka-cluster-ca-cert
+            items:
+              - key: ca.p12
+                path: ca.p12
       containers:
         - name: inventory-api
-          image: registry.gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/yaodong-bi/team-2-ecomm/inventory-api:5a312d9e
-          imagePullPolicy: IfNotPresent
+          image: registry.gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/yaodong-bi/team-2-ecomm/inventory-api:latest
+          securityContext:
+            allowPrivilegeEscalation: false
+          imagePullPolicy: Always
+          volumeMounts:
+            - name: grpc-tls
+              mountPath: /etc/grpc/tls
+              readOnly: true
+            - name: kafka-user-certs
+              mountPath: /certs/kafka/user
+              readOnly: true
+            - name: kafka-ca-certs
+              mountPath: /certs/kafka/ca
+              readOnly: true
           ports:
             - name: http
               containerPort: 8080
             - name: grpc
               containerPort: 9090
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 10
           env:
             - name: POSTGRES_DB
               valueFrom:
@@ -43,20 +87,39 @@ spec:
                   key: INVENTORY_DB_PASS
             - name: SPRING_JPA_HIBERNATE_DDL_AUTO
               value: update
-          readinessProbe:
-            tcpSocket:
-              port: http
-            periodSeconds: 5
-          livenessProbe:
-            tcpSocket:
-              port: http
-            initialDelaySeconds: 60
-            periodSeconds: 20
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: local-kafka-kafka-bootstrap.kafka.svc.cluster.local:9093
+            - name: SPRING_KAFKA_SECURITY_PROTOCOL
+              value: SSL
+            - name: SPRING_KAFKA_SSL_KEYSTORETYPE
+              value: PKCS12
+            - name: SPRING_KAFKA_SSL_KEYSTORELOCATION
+              value: file:/certs/kafka/user/user.p12
+            - name: SPRING_KAFKA_SSL_KEYSTOREPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: inventory-service
+                  key: user.password
+            - name: SPRING_KAFKA_SSL_TRUSTSTORETYPE
+              value: PKCS12
+            - name: SPRING_KAFKA_SSL_TRUSTSTORELOCATION
+              value: file:/certs/kafka/ca/ca.p12
+            - name: SPRING_KAFKA_SSL_TRUSTSTOREPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: local-kafka-cluster-ca-cert
+                  key: ca.password
+            - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI
+              value: https://auth.shop.local/realms/shop-local
+            - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI
+              value: http://keycloak:8080/realms/shop-local/protocol/openid-connect/certs
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: inventory-api
+  labels:
+    app: inventory-api
 spec:
   selector:
     app: inventory-api

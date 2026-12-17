@@ -1,88 +1,42 @@
-# order-service
-### *Owner: J.W. Coddington*
-### **NOTE**: Prompted and provided for your convenience, i.e. my methods are too esoteric
-## What works so far
+# Order API
 
-| Method | Path | Result |
+The Keycloak `user` realm role grants access to your own orders.
+Send `items` with `productId` and `quantity`. The token identifies the customer.
+
+| Method | Endpoint | Purpose |
 | --- | --- | --- |
-| POST | `/api/v1/orders` | Checks the user and products over gRPC, copies prices from inventory, saves a `PENDING` order; `201` + `Location` |
-| GET | `/api/v1/orders/{id}` | One order, `404` if unknown |
-| GET | `/api/v1/orders?status=PENDING` | Orders in that status; without `status`, all orders |
+| POST | `/api/v1/orders` | Place an order |
+| GET | `/api/v1/orders` | Filter by `?status=CONFIRMED` |
+| GET | `/api/v1/orders/{id}` | Check an order's status |
+| POST | `/api/v1/orders/{id}/cancel` | Cancel a confirmed order |
 
-```json
-{ "userId": 7,
-  "items": [ { "productId": 42, "quantity": 2 } ] }
+New orders start as `PENDING`. Check again for `CONFIRMED` or `REJECTED`.
+Cancellation returns `409 Conflict` for pending or rejected orders.
+
+## Service communication
+
+- **Publishes** `OrderPlaced` and `OrderCancelled` to `order-events`.
+- **Subscribes** to `user-events` and uses `UserRegistered` and
+  `UserDeactivated` to keep the local `known_users` table up to date.
+- **Subscribes** to `inventory-events` for `InventoryReserved`,
+  `InventoryReservationFailed`, and `InventoryReleased`.
+- **Customer lookup:** When placing an order, Order Service checks `known_users`
+  first. Only if the customer's identity is missing does it call [User
+  Service](../contracts/proto/user.proto) over gRPC (`GetUserByIdentity`) and
+  save the result locally.
+- **Product lookup:** Order Service calls [Inventory
+  Service](../contracts/proto/inventory.proto) over gRPC to check products and
+  prices.
+
+## Testing
+
+Run these commands from `order-service/` with JDK 17 and Maven 3.9.
+The first runs a focused unit test. The second runs the full suite and
+requires Docker for Testcontainers.
+
+```sh
+mvn test -Dtest=OrderLifecycleTest
+mvn test
 ```
 
-User and product IDs are numbers, as in `contracts/proto`; the order ID is a
-UUID generated here. Money is an integer number of cents. The unit price of
-each item is copied from inventory-service when the order is placed; a
-`unitPriceCents` sent by the client is ignored.
-
-### What POST /api/v1/orders checks
-
-Before saving, the service calls `UserService.GetUser` (user-service) and
-`ProductService.GetProduct` (inventory-service) once per distinct product.
-Every call has a deadline (`GRPC_DEADLINE`, 2s by default).
-
-| Situation | Answer |
-| --- | --- |
-| Invalid body (missing or non-positive IDs, quantity < 1) | `400`, nothing called |
-| Unknown user | `422`, `"reason": "USER_NOT_FOUND"` |
-| User not active | `422`, `"reason": "USER_DEACTIVATED"` |
-| Unknown product | `422`, `"reason": "PRODUCT_NOT_FOUND"` |
-| Discontinued product | `422`, `"reason": "PRODUCT_DISCONTINUED"` |
-| Product without a price | `422`, `"reason": "PRODUCT_HAS_NO_PRICE"` |
-| user-service or inventory-service down, failing or slower than the deadline | `503`, `"dependency": "user-service"` (or `inventory-service`) |
-
-Nothing is saved unless every check passes. No events are published or
-consumed yet.
-
-## Run Independently
-
-```powershell
-Copy-Item .env.example .env      # once, then set POSTGRES_PASSWORD in .env
-```
-
-The same file configures both the service and its own Postgres container:
-
-```powershell
-docker run -d --name orderdb --env-file .env -p 5433:5432 postgres:15-alpine
-mvn spring-boot:run
-```
-
-The `5433` in `-p` must match `POSTGRES_PORT` in `.env`; it keeps this database
-clear of the catalog one on 5432. The service listens on http://localhost:8080
-(set `SERVER_PORT` to move it). Postgres only reads the name, user and password
-the first time the container starts, so after changing them run
-`docker rm -f orderdb` and start it again.
-
-POST /api/v1/orders needs user-service and inventory-service reachable over gRPC.
-`USER_GRPC_TARGET` and `INVENTORY_GRPC_TARGET` in `.env` default to the ports
-docker-compose publishes (`static://localhost:9091` and
-`static://localhost:9090`). Without them, GETs still work and POST answers
-`503`.
-
-The build generates the gRPC stubs from `../contracts/proto`, so run Maven
-from this folder inside the full repository. To build the image on its own,
-pass that folder as a second build context:
-
-```powershell
-docker build --build-context contracts-proto=../contracts/proto -t order-service .
-```
-
-## Run Compose
-...
-
-## Tests
-
-```powershell
-mvn test "-Dtest=!*IntegrationTest" "-Dsurefire.failIfNoSpecifiedTests=false"   # unit tests + coverage check
-mvn test "-Dtest=*IntegrationTest" "-Djacoco.skip=true"                         # needs Docker (Testcontainers)
-mvn test-compile org.pitest:pitest-maven:mutationCoverage                       # mutation tests
-```
-
-The gRPC tests need no other service: `UserClientTest`, `InventoryClientTest`
-and `PlaceOrderGrpcWebTest` run against in-process fakes of user-service and
-inventory-service (`src/test/.../grpc`), covering success, each rejection, a
-failing service and a deadline that expires.
+See the [shop API demo](../docs/demo.md) to verify the deployed service.

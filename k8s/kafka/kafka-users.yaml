@@ -58,6 +58,22 @@ spec:
         - Describe
       host: "*"
     - resource:
+        type: topic
+        name: inventory-events-dlt
+        patternType: literal
+      operations:
+        - Write
+        - Describe
+      host: "*"
+    - resource:
+        type: topic
+        name: user-events-dlt
+        patternType: literal
+      operations:
+        - Write
+        - Describe
+      host: "*"
+    - resource:
         type: group
         name: order-service
         patternType: literal
@@ -92,6 +108,14 @@ spec:
         patternType: literal
       operations:
         - Read
+        - Describe
+      host: "*"
+    - resource:
+        type: topic
+        name: order-events-dlt
+        patternType: literal
+      operations:
+        - Write
         - Describe
       host: "*"
     - resource:

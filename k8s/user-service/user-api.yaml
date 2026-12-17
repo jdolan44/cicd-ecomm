@@ -14,15 +14,37 @@ spec:
     spec:
       imagePullSecrets:
         - name: gitlab-registry
+      volumes:
+        - name: grpc-tls
+          secret:
+            secretName: user-grpc-tls
+        - name: kafka-user-tls
+          secret:
+            secretName: user-service
+        - name: kafka-cluster-ca
+          configMap:
+            name: kafka-cluster-ca
       containers:
         - name: user-api
-          image: registry.gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/yaodong-bi/team-2-ecomm/user-api:5a312d9e
-          imagePullPolicy: IfNotPresent
+          image: registry.gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/yaodong-bi/team-2-ecomm/user-api:latest
+          securityContext:
+            allowPrivilegeEscalation: false
+          imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 8080
             - name: grpc
               containerPort: 9090
+          volumeMounts:
+            - name: grpc-tls
+              mountPath: /etc/grpc/tls
+              readOnly: true
+            - name: kafka-user-tls
+              mountPath: /etc/kafka/tls
+              readOnly: true
+            - name: kafka-cluster-ca
+              mountPath: /etc/kafka/cluster-ca
+              readOnly: true
           env:
             - name: POSTGRES_DB
               valueFrom:
@@ -43,12 +65,18 @@ spec:
                   key: USER_DB_PASS
             - name: SPRING_JPA_HIBERNATE_DDL_AUTO
               value: update
+            - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI
+              value: https://auth.shop.local/realms/shop-local
+            - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI
+              value: http://keycloak:8080/realms/shop-local/protocol/openid-connect/certs
           readinessProbe:
-            tcpSocket:
+            httpGet:
+              path: /actuator/health/readiness
               port: http
             periodSeconds: 5
           livenessProbe:
-            tcpSocket:
+            httpGet:
+              path: /actuator/health/liveness
               port: http
             initialDelaySeconds: 60
             periodSeconds: 20
@@ -57,6 +85,8 @@ apiVersion: v1
 kind: Service
 metadata:
   name: user-api
+  labels:
+    app: user-api
 spec:
   selector:
     app: user-api

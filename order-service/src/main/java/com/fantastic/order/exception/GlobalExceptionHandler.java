@@ -3,6 +3,7 @@ package com.fantastic.order.exception;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -72,5 +73,19 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.NOT_FOUND)
     public Map<String, String> handleOrderNotFound(OrderNotFoundException ex) {
         return Map.of("error", ex.getMessage());
+    }
+
+    /** Cancelling an order that is not CONFIRMED. */
+    @ExceptionHandler(OrderConflictException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public Map<String, String> handleOrderConflict(OrderConflictException ex) {
+        return Map.of("error", ex.getMessage(), "status", ex.getStatus().name());
+    }
+
+    /** The order changed (e.g. an inventory event arrived) while this request was changing it. */
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public Map<String, String> handleConcurrentChange(ObjectOptimisticLockingFailureException ex) {
+        return Map.of("error", "The order was changed at the same time; read it again and retry");
     }
 }

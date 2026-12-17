@@ -1,10 +1,16 @@
 package com.fantastic.inventory;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.fantastic.inventory.entity.Product;
+import com.fantastic.inventory.events.InventoryEventFactory;
 import com.fantastic.inventory.grpc.GetProductRequest;
 import com.fantastic.inventory.grpc.ListProductsRequest;
 import com.fantastic.inventory.grpc.ProductServiceGrpc;
 import com.fantastic.inventory.grpc.UpdateProductRequest;
+import com.fantastic.inventory.repository.InventoryEventRepository;
+import com.fantastic.inventory.repository.InventoryReservationRepository;
+import com.fantastic.inventory.repository.ProductRepository;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.Status;
@@ -35,10 +41,13 @@ class ProductGrpcServiceTest {
 
     @BeforeEach
     void startServer() throws IOException {
+        var productService = new ProductService(
+                repository, mock(InventoryEventFactory.class), mock(InventoryEventRepository.class),
+                mock(InventoryReservationRepository.class), new SimpleMeterRegistry());
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name)
                 .directExecutor()
-                .addService(new ProductGrpcService(new ProductService(repository)))
+                .addService(new ProductGrpcService(productService))
                 .build()
                 .start();
         channel = InProcessChannelBuilder.forName(name).directExecutor().build();

@@ -1,14 +1,19 @@
 package com.fantastic.inventory;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.fantastic.inventory.entity.Product;
 import com.fantastic.inventory.exception.ProductNotFoundException;
 import com.fantastic.inventory.exception.ProductValidationException;
+import com.fantastic.inventory.repository.InventoryReservationRepository;
+import com.fantastic.inventory.repository.ProductRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.*;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -23,6 +28,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class ProductServiceTest {
     @Mock ProductRepository repository;
+    @Mock InventoryReservationRepository reservationRepository;
+    @Spy SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     @InjectMocks ProductService service;
 
     //getAll tests
@@ -80,6 +87,15 @@ class ProductServiceTest {
         when(repository.save(input)).thenReturn(saved);
         assertSame(saved, service.createProduct(input));
         verify(repository).save(input);
+        assertEquals(1.0, meterRegistry.get("inventory.products.created").counter().count());
+    }
+
+    @Test void createDoesNotCountFailedSave() {
+        Product input = product();
+        when(repository.save(input)).thenThrow(new IllegalStateException("Save failed"));
+
+        assertThrows(IllegalStateException.class, () -> service.createProduct(input));
+        assertEquals(0.0, meterRegistry.get("inventory.products.created").counter().count());
     }
 
     @Test void createDefaultsNullDiscontinuedToFalse() {
