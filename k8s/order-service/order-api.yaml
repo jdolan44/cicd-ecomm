@@ -49,7 +49,7 @@ spec:
               value: static://inventory-api:9090
             # Kafka (k8s/kafka): the Strimzi broker's TLS listener, with the
             # order-service KafkaUser's certificate (mutual TLS). Both Secrets
-            # are copied from the kafka namespace; see order-service/README.md.
+            # are copied from the kafka namespace.
             - name: KAFKA_BOOTSTRAP_SERVERS
               value: local-kafka-kafka-bootstrap.kafka.svc:9093
             - name: SPRING_KAFKA_SECURITY_PROTOCOL

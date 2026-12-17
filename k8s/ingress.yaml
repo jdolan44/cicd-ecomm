@@ -2,7 +2,7 @@
 #
 # One Ingress routes the shop APIs and Keycloak sign-in to their Services. It is
 # served by cloud-provider-kind's built-in Ingress controller; in port-mapping
-# mode the gateway is reached on one localhost port (see k8s/README.md).
+# mode the gateway is reached on one localhost port.
 #
 # Not reachable from outside the cluster:
 #   - gRPC (9090) on user-api and inventory-api - no rule points at it
