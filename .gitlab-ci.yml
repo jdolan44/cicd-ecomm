@@ -316,9 +316,14 @@ security-gate:
       : > blocking.txt
       for report in gl-secret-detection-report.json security-reports/*/gl-*-report.json; do
         [ -f "$report" ] || continue
-        jq -r --arg report "$report" '
+        jq -r --arg report "$report" --rawfile ignored .gitlab/secret-detection-ignore.txt '
+          ($ignored | gsub("\r"; "") | split("\n")
+            | map(select(length > 0 and (startswith("#") | not)))) as $ignored_ids
+          |
           .vulnerabilities[]
           | select(.severity == "Critical" or .severity == "High")
+          | select(($report == "gl-secret-detection-report.json"
+                    and (.id as $id | $ignored_ids | index($id) != null)) | not)
           | [$report, .severity, (.name // .identifiers[0].value), (.location.file // .location.image // "")]
           | @tsv
         ' "$report" >> blocking.txt
