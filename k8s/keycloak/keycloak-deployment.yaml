@@ -21,6 +21,8 @@ spec:
           env:
             - name: KC_HOSTNAME
               value: https://auth.shop.local
+            - name: KC_HOSTNAME_ADMIN
+              value: http://localhost:8080
             - name: KC_PROXY_HEADERS
               value: xforwarded
             - name: KC_HTTP_ENABLED
